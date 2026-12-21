@@ -2207,7 +2207,7 @@ function parseAnswer(raw){const cues=[],scenes=[];const RANGE=/(\d+(?::\d+){1,2}
   if(/^@SRT/i.test(line)){mode='srt';continue}if(/^@SCENES/i.test(line)){mode='sc';continue}if(/^@END/i.test(line))break;if(line.startsWith('@'))continue;
   const sm=line.match(/^S\d+\s+/i),m=line.match(RANGE);
   if(sm&&m){const rest=line.slice(m.index+m[0].length).trim(),type=(rest.split(/\s+/)[0]||'').toLowerCase();const s={type:TYPES[type]?type:'point',start:sec(m[1]),end:sec(m[2]),items:[],title:''};
-   for(const a of rest.matchAll(/(\w+)=(\[[^\]]*\]|"[^"]*"|\S+)/g)){const k=a[1];let v=a[2];if(!['title','sub','value','items','highlight','left','right','tr','visual','photo'].includes(k))continue;if(k==='items')v=[...v.matchAll(/"([^"]*)"/g)].map(x=>x[1]);else v=v.replace(/^"|"$/g,'');s[k]=v}
+   for(const a of rest.matchAll(/(\w+)=(\[[^\]]*\]|"[^"]*"|\S+)/g)){const k=a[1];let v=a[2];if(!['title','sub','value','items','highlight','left','right','tr','visual','photo','footage'].includes(k))continue;if(k==='items')v=[...v.matchAll(/"([^"]*)"/g)].map(x=>x[1]);else v=v.replace(/^"|"$/g,'');s[k]=v}
    if(s.end>s.start)scenes.push(s)}
   else if(mode==='srt'||m){if(m){const t=line.slice(m.index+m[0].length).trim(),c={start:sec(m[1]),end:sec(m[2]),text:t};if(c.end>c.start){if(t)cues.push(c);else pending=c}}else if(pending&&!/^\d+$/.test(line)){pending.text=line;cues.push(pending);pending=null}}}
  return{scenes:tidy(scenes),cues}}
@@ -2239,7 +2239,7 @@ async function exportMP4(q,onp){const[w,h]=size(q),fps=30,n=Math.ceil(total()*fp
  const target=new Mp4Muxer.ArrayBufferTarget();mux=new Mp4Muxer.Muxer({target,fastStart:'in-memory',video:{codec:'avc',width:w,height:h},audio:{codec:ac.name,numberOfChannels:2,sampleRate:48000}});
  let err=null;const ve=new VideoEncoder({output:(c,m)=>mux.addVideoChunk(c,m),error:e=>err=e});ve.configure(vc);const ae=new AudioEncoder({output:(c,m)=>mux.addAudioChunk(c,m),error:e=>err=e});ae.configure(ac.cfg);
  const L=audio.getChannelData(0),R=audio.getChannelData(1);for(let i=0;i<audio.length;i+=4800){const len=Math.min(4800,audio.length-i),d=new Float32Array(len*2);d.set(L.subarray(i,i+len));d.set(R.subarray(i,i+len),len);const a=new AudioData({format:'f32-planar',sampleRate:48000,numberOfFrames:len,numberOfChannels:2,timestamp:Math.round(i/48000*1e6),data:d});ae.encode(a);a.close()}
- const cv=new OffscreenCanvas(w,h),x=cv.getContext('2d');for(let f=0;f<n;f++){if(cancel||err)break;renderFrame(x,w,h,P,f/fps);const fr=new VideoFrame(cv,{timestamp:Math.round(f*1e6/fps),duration:Math.round(1e6/fps)});ve.encode(fr,{keyFrame:f%60===0});fr.close();while(ve.encodeQueueSize>8&&!err)await new Promise(r=>setTimeout(r,4));if(f%10===0){onp(f/n);await new Promise(r=>setTimeout(r,0))}}
+ const cv=new OffscreenCanvas(w,h),x=cv.getContext('2d');for(let f=0;f<n;f++){if(cancel||err)break;if(window.reelPrep)await reelPrep(P,f/fps);renderFrame(x,w,h,P,f/fps);const fr=new VideoFrame(cv,{timestamp:Math.round(f*1e6/fps),duration:Math.round(1e6/fps)});ve.encode(fr,{keyFrame:f%60===0});fr.close();while(ve.encodeQueueSize>8&&!err)await new Promise(r=>setTimeout(r,4));if(f%10===0){onp(f/n);await new Promise(r=>setTimeout(r,0))}}
  if(cancel){ve.close();ae.close();return null}if(err)throw err;await ve.flush();await ae.flush();mux.finalize();return{blob:new Blob([target.buffer],{type:'video/mp4'}),ext:'mp4'}}
 async function exportWebM(q,onp){const[w,h]=size(q),cv=document.createElement('canvas');cv.width=w;cv.height=h;const x=cv.getContext('2d'),c=audioCtx();await c.resume();const audio=await renderAudio(),dest=c.createMediaStreamDestination(),src=c.createBufferSource();src.buffer=audio;src.connect(dest);renderFrame(x,w,h,P,0);
  const stream=new MediaStream([...cv.captureStream(30).getTracks(),...dest.stream.getTracks()]),rec=new MediaRecorder(stream,{videoBitsPerSecond:w*h*9}),chunks=[];rec.ondataavailable=e=>chunks.push(e.data);const done=new Promise(r=>rec.onstop=r);rec.start();const t0=c.currentTime;src.start();
@@ -2353,7 +2353,7 @@ acts.backup=async()=>{clearTimeout(saveT);await flush();const all=await store('r
 // ব্যাকআপ ফাইল বাইরের হতে পারে, তাই প্রতিটি মান যাচাই করা হয়
 const safe=(v,list,d)=>Object.hasOwn(list,v)?v:d;
 async function restoreFile(file){const data=JSON.parse(await file.text());if(data.app!=='motionghor')throw 0;let n=0;
- for(const p of data.projects){if(!Array.isArray(p.scenes))continue;const id=String(p.id).replace(/[^\w-]/g,'')||'p'+Date.now()+n;p.voice=await fromURL(p.voice);p.musicFile=await fromURL(p.musicFile);for(const s of p.scenes){s.type=safe(s.type,TYPES,'point');s.tr=safe(s.tr,TRANS,'fade');s.start=+s.start||0;s.end=+s.end||s.start+3;s.items=Array.isArray(s.items)?s.items.map(String):[];if(s.image)s.image=await fromURL(s.image);if(s.photoBlob)s.photoBlob=await fromURL(s.photoBlob);if(s.clipBlob)s.clipBlob=await fromURL(s.clipBlob);if(Array.isArray(s.reel))s.reel=(await Promise.all(s.reel.map(async r=>r&&{blob:await fromURL(r.blob),off:+r.off||0,credit:String(r.credit||''),url:String(r.url||'')}))).filter(r=>r&&r.blob);else delete s.reel}
+ for(const p of data.projects){if(!Array.isArray(p.scenes))continue;const id=String(p.id).replace(/[^\w-]/g,'')||'p'+Date.now()+n;p.voice=await fromURL(p.voice);p.musicFile=await fromURL(p.musicFile);for(const s of p.scenes){s.type=safe(s.type,TYPES,'point');s.tr=safe(s.tr,TRANS,'fade');s.start=+s.start||0;s.end=+s.end||s.start+3;s.items=Array.isArray(s.items)?s.items.map(String):[];if(s.image)s.image=await fromURL(s.image);if(s.photoBlob)s.photoBlob=await fromURL(s.photoBlob);if(s.clipBlob)s.clipBlob=await fromURL(s.clipBlob);if(Array.isArray(s.reel))s.reel=(await Promise.all(s.reel.map(async r=>r&&{blob:await fromURL(r.blob),off:+r.off||0,dur:+r.dur||0,need:+r.need||0,credit:String(r.credit||''),url:String(r.url||'')}))).filter(r=>r&&r.blob);else delete s.reel}
   await store('readwrite',o=>o.put({...blank(),...p,id,theme:safe(p.theme,THEMES,'midnight'),bg:safe(p.bg,BGS,'aurora'),format:safe(p.format,FORMATS,'9:16')}));n++}
  const k=data.kit||{};kit={name:String(k.name||''),theme:safe(k.theme,THEMES,''),outro:String(k.outro||''),logo:String(k.logo||'').startsWith('data:image/')?k.logo:''};saveKit();loadLogo();return n}
 addEventListener('input',e=>{const k=e.target.dataset?.kit;if(k){kit[k]=e.target.value;saveKit()}});
@@ -2691,48 +2691,32 @@ const FPS=8,SEG=3.2,MAXB=4e8;let bytes=0;
 const hist=()=>{try{return JSON.parse(localStorage.getItem('mg-clips')||'[]')}catch(e){return[]}};
 const remember=a=>{try{localStorage.setItem('mg-clips',JSON.stringify([...new Set([...hist(),...a])].slice(-300)))}catch(e){}};
 
-/* ---------- ডিকোড ---------- */
-async function frames(blob,off){const url=URL.createObjectURL(blob),v=document.createElement('video');v.muted=true;v.playsInline=true;v.preload='auto';v.src=url;
- try{await new Promise((ok,no)=>{v.onloadeddata=ok;v.onerror=()=>no(new Error('video'));setTimeout(()=>no(new Error('timeout')),25000)});
-  const lite=bytes>MAXB,fps=lite?5:FPS,lim=lite?400:540,dur=isFinite(v.duration)?v.duration:4,o=Math.min(off||0,Math.max(0,dur-1)),span=Math.min(SEG,dur-o),n=Math.max(2,Math.floor(span*fps)),k=Math.min(1,lim/Math.max(v.videoWidth,v.videoHeight)),rw=Math.max(2,Math.round(v.videoWidth*k)),rh=Math.max(2,Math.round(v.videoHeight*k)),out=[];
-  for(let i=0;i<n;i++){const done=new Promise(r=>{v.onseeked=r;setTimeout(r,2500)});v.currentTime=Math.min(dur-.05,o+i/fps);await done;out.push(await createImageBitmap(v,{resizeWidth:rw,resizeHeight:rh}))}
-  bytes+=rw*rh*4*n;return{frames:out,fps}}finally{URL.revokeObjectURL(url)}}
-
-/* ---------- খোঁজা ---------- */
-const cache=new Map();
-async function pexels(q,wide){const r=await fetch('https://api.pexels.com/videos/search?'+new URLSearchParams({query:q,per_page:20,orientation:wide?'landscape':'portrait'}),{headers:{Authorization:kit.pexels}});if(!r.ok)throw new Error('pexels '+r.status);
- return((await r.json()).videos||[]).map(v=>{const fs=(v.video_files||[]).filter(x=>x.file_type==='video/mp4'&&x.width).sort((a,b)=>a.width-b.width),f=fs.find(x=>Math.max(x.width,x.height)>=900)||fs.at(-1);return f&&{url:f.link,credit:`ফুটেজ: ${v.user?.name||'Pexels'} · Pexels`}}).filter(Boolean)}
-async function pixabay(q,wide){const r=await fetch('https://pixabay.com/api/videos/?'+new URLSearchParams({key:kit.pixabay,q:q.slice(0,90),per_page:30,safesearch:'true'}));if(!r.ok)throw new Error('pixabay '+r.status);const words=q.toLowerCase().split(/\W+/).filter(w=>w.length>2);
- return((await r.json()).hits||[]).map(h=>{const v=h.videos||{},f=[v.small,v.medium,v.large].find(x=>x&&x.url&&x.size<25e6&&Math.max(x.width,x.height)>=900)||[v.medium,v.small,v.tiny].find(x=>x&&x.url&&x.size<25e6);if(!f)return null;const tags=String(h.tags||'').toLowerCase(),sc=words.filter(w=>tags.includes(w)).length+((f.height>f.width)===!wide?.5:0);return{url:f.url,credit:`ফুটেজ: ${h.user||'Pixabay'} · Pixabay`,sc}}).filter(Boolean).sort((a,b)=>b.sc-a.sc)}
-async function search(q,wide){const key=q+wide;if(cache.has(key))return cache.get(key);let l=[];if(kit.pexels)try{l=await pexels(q,wide)}catch(e){console.warn(e)}if(kit.pixabay)try{const px=await pixabay(q,wide);l=l.flatMap((x,i)=>px[i]?[x,px[i]]:[x]).concat(px.slice(l.length))}catch(e){console.warn(e)}if(!l.length)try{l=await commonsSearch(q)}catch(e){console.warn(e)}cache.set(key,l);return l}
-async function grab(x,off){const r=await fetch(x.url);if(!r.ok)throw 0;const blob=await r.blob();if(blob.size>25e6)throw 0;const f=await frames(blob,off);return{blob,off,credit:x.credit,url:x.url,rt:f}}
-
-async function fetchReel(p,force,only){const wide=p.format==='16:9',old=new Set(hist()),mine=new Set(),newly=[];let last='',got=0,asked=0;
- if(!kit.pexels&&p===P)toast('Pexels কী ছাড়া ফুটেজ কম ও কম মিলবে। "ব্রাউজার ও ব্যাকআপ" পাতায় ফ্রি কী বসান।');
- for(let i=0;i<p.scenes.length;i++){const s=p.scenes[i];if(only!=null&&i!==only)continue;if(s.reel?.length&&!force)continue;
-  const dur=s.end-s.start,n=Math.max(1,Math.min(4,Math.ceil(dur/SEG))),qs=[...new Set([s.photo,photoQuery(p,s),last].filter(Boolean))];if(!qs.length)continue;asked++;
-  const picked=[];
-  for(const q of qs){if(picked.length>=n)break;let l=[];try{l=await search(q,wide)}catch(e){}
-   let pool=l.filter(x=>!mine.has(x.url)&&!old.has(x.url));if(pool.length<n-picked.length)pool=l.filter(x=>!mine.has(x.url));
-   for(let t=0;t<6&&pool.length&&picked.length<n;t++){const x=pool.splice(Math.floor(Math.random()*pool.length),1)[0];try{const g=await grab(x,Math.random()*4);picked.push(g);mine.add(x.url);newly.push(x.url)}catch(e){console.warn('reel',e)}}}
-  if(picked.length){last=qs[0];s.reel=picked.map(g=>({blob:g.blob,off:g.off,credit:g.credit,url:g.url}));s._reel=picked.map(g=>({...g.rt,credit:g.credit}));s.credit=picked[0].credit;s.credits=[...new Set(picked.map(g=>g.credit))];got++;if(p===P&&location.hash==='#edit')paint()}}
- remember(newly);
- if(p===P){save();toast(got?bnNum(`${got}টি সিনে আসল ফুটেজ বসেছে।`):asked?'ফুটেজ পাওয়া যায়নি। ইংরেজি খোঁজার শব্দ বদলে আবার চেষ্টা করুন।':'')}}
-const sp=startPhotos;
-startPhotos=force=>{if(P?.reel){const p=P;photoJob=photoJob.then(()=>fetchReel(p,force)).catch(e=>console.warn(e));return}sp(force)};
-const la=loadAssets;
-loadAssets=async function(){await la();if(!P?.reel)return;for(const s of P.scenes)if(s.reel?.length&&!s._reel){try{s._reel=[];for(const r of s.reel){const f=await frames(r.blob,r.off);s._reel.push({...f,credit:r.credit})}}catch(e){console.warn(e)}}};
-
-/* ---------- রেন্ডার ---------- */
-const prev=renderFrame;
-function cover(c,W,H,img,zoom,px,py){const sc=Math.max(W/img.width,H/img.height)*zoom,dw=img.width*sc,dh=img.height*sc;c.drawImage(img,(W-dw)/2+px*(dw-W)/2,(H-dh)/2+py*(dh-H)/2,dw,dh)}
-function seg(c,W,H,sg,lt,kb,dur){const f=sg.frames,x=Math.min(f.length-1,Math.max(0,lt*sg.fps)),a=Math.floor(x),b=Math.min(f.length-1,a+1),q=x-a,p=clamp(lt/dur);
- let z=1.08,px=0,py=0;const m=kb.k,g=kb.g;if(m===0)z=1.06+g*p;else if(m===1)z=1.06+g*(1-p);else{z=1.12+g*.3;px=(m===2?-1:1)*(1-2*p)*.9}
- c.globalAlpha=1;cover(c,W,H,f[a],z,px,py);if(q>.03&&b!==a){c.globalAlpha=q;cover(c,W,H,f[b],z,px,py);c.globalAlpha=1}}
-function plan(P,s,i){const n=s._reel.length,d=(s.end-s.start)/n,seed=P.seed||1;return{n,d,kb:k=>({k:Math.floor(R(seed,i*13+k+3)*4),g:.05+R(seed,i*7+k)*.1}),tr:k=>Math.floor(R(seed,i*31+k+5)*5)}}
+/* ---------- ভিডিও এলিমেন্ট (আসল রেজোলিউশন ও ৩০fps, কোনো ফ্রেম-ঝাপসা নয়) ---------- */
+const EL=new WeakMap(),POOL=[];let expUntil=0;
+function vid(sg){let e=EL.get(sg);if(e)return e;const el=document.createElement('video');el.muted=true;el.playsInline=true;el.preload='auto';el.loop=false;const url=URL.createObjectURL(sg.blob);e={el,url,ready:false,p:null};
+ e.p=new Promise(ok=>{el.onloadeddata=()=>{e.ready=true;ok(true)};el.onerror=()=>ok(false);setTimeout(()=>ok(e.ready),20000)});el.src=url;EL.set(sg,e);POOL.push(sg);return e}
+function trim(keep){while(POOL.length>6){const i=POOL.findIndex(x=>!keep.has(x));if(i<0)break;const sg=POOL.splice(i,1)[0],e=EL.get(sg);if(e){try{e.el.pause();e.el.removeAttribute('src');e.el.load();URL.revokeObjectURL(e.url)}catch(_){}EL.delete(sg)}}}
+const seeked=(el,t)=>new Promise(r=>{if(Math.abs(el.currentTime-t)<.001)return r();const f=()=>{el.removeEventListener('seeked',f);r()};el.addEventListener('seeked',f);setTimeout(f,1500);el.currentTime=t})
+const tgt=(sg,e,lt)=>Math.max(0,Math.min((sg.dur||e.el.duration||1e9)-.05,(sg.off||0)+lt));
+const TR=.35;
 function where(P,time){const S=P.scenes;let i=S.findIndex(s=>time<s.end);if(i<0)i=S.length-1;return i}
-function drawAt(c,W,H,P,i,k,lt){const s=P.scenes[i],pl=plan(P,s,i),sg=s._reel[Math.min(k,pl.n-1)];seg(c,W,H,sg,lt,pl.kb(k),pl.d)}
-function prevSeg(P,i,k){if(k>0)return[i,k-1];for(let j=i-1;j>=0;j--)if(P.scenes[j]._reel?.length)return j===i-1?[j,P.scenes[j]._reel.length-1]:null;return null}
+const hasReel=s=>s?.reel?.length;
+function loc(P,time){const i=where(P,time),s=P.scenes[i];if(!hasReel(s))return null;const n=s.reel.length,d=(s.end-s.start)/n,t=Math.max(0,time-s.start),k=Math.min(n-1,Math.floor(t/d));return{i,s,n,d,k,t,lt:t-k*d}}
+function prevOf(P,i,k){const s=P.scenes[i];if(k>0)return{sg:s.reel[k-1],d:(s.end-s.start)/s.reel.length};const ps=P.scenes[i-1];if(hasReel(ps)){const n=ps.reel.length;return{sg:ps.reel[n-1],d:(ps.end-ps.start)/n}}return null}
+/* এক্সপোর্টের সময় প্রতিটি ফ্রেমের আগে সঠিক মুহূর্তে সিক করে নেয় */
+window.reelPrep=async(P,time)=>{if(!P.reel)return;expUntil=performance.now()+800;const L=loc(P,time);if(!L)return;const keep=new Set(),need=[[L.s.reel[L.k],L.lt]];keep.add(L.s.reel[L.k]);
+ if(L.lt<TR){const pv=prevOf(P,L.i,L.k);if(pv){need.push([pv.sg,pv.d]);keep.add(pv.sg)}}
+ if(L.lt>L.d-1&&L.k<L.n-1){keep.add(L.s.reel[L.k+1]);vid(L.s.reel[L.k+1])}
+ for(const[sg,lt]of need){const e=vid(sg);await e.p;if(e.ready){e.el.pause();await seeked(e.el,tgt(sg,e,lt))}}trim(keep)};
+function kb(P,i,k){const seed=P.seed||1;return{dir:R(seed,i*13+k+3)<.5?0:1,g:.025+R(seed,i*7+k)*.04}}
+function dim(el){return[el.videoWidth||1,el.videoHeight||1]}
+function drawEl(c,W,H,el,z){const[w,h]=dim(el),sc=Math.max(W/w,H/h)*z,dw=w*sc,dh=h*sc;c.drawImage(el,(W-dw)/2,(H-dh)/2,dw,dh)}
+function drawSeg(c,W,H,P,i,k,sg,lt,d,mode){const e=vid(sg);if(!e.ready)return false;const el=e.el,t=tgt(sg,e,lt);
+ if(mode==='play'){if(el.paused||Math.abs(el.currentTime-t)>.35){el.currentTime=t;el.play().catch(()=>{})}}
+ else if(mode==='scrub'){if(!el.paused)el.pause();if(Math.abs(el.currentTime-t)>.03){el.currentTime=t;const f=()=>{el.removeEventListener('seeked',f);if(!playing&&!busy)paint()};el.addEventListener('seeked',f)}}
+ const q=kb(P,i,k),p=clamp(lt/d),z=1+q.g*(q.dir?1-p:p);drawEl(c,W,H,el,z);return true}
+
+/* ---------- ক্যাপশন ও লেখা ---------- */
 function caption(c,W,H,P,time,u){const cue=(P.cues||[]).find(q=>time>=q.start&&time<q.end);if(!cue||P.captions===false)return;const w=cue.text.split(/\s+/),tot=w.join('').length||1,pos=(time-cue.start)/(cue.end-cue.start);let acc=0,at=w.length-1;for(let j=0;j<w.length;j++){acc+=w[j].length;if(acc/tot>=pos){at=j;break}}
  const y=H>W?H*.74:H*.86;c.textAlign='center';c.textBaseline='middle';c.lineJoin='round';const st=P.capStyle||'box';
  if(st==='word'){const s=w[at];let fs=10*u;font(c,fs);const tw=c.measureText(s).width;if(tw>W*.88)fs*=W*.88/tw;font(c,fs);c.lineWidth=fs*.22;c.strokeStyle='#000';c.strokeText(s,W/2,y);c.fillStyle='#ffe14d';c.fillText(s,W/2,y)}
@@ -2745,42 +2729,83 @@ function overlay(c,W,H,P,s,i,t,dur,u,th){const big=['title','question','stat','c
   else{const fs=4.6*u;font(c,fs);c.textAlign='left';const ls=wrap(c,txt,W*.74),lh=fs*1.3,x=W*.07,y=H*.16+(1-k)*-2*u;c.fillStyle=th[3];c.fillRect(x-1.4*u,y-lh*.6,.7*u,ls.length*lh+lh*.2);ls.forEach((l,j)=>{c.lineWidth=fs*.16;c.lineJoin='round';c.strokeStyle='#000a';c.strokeText(l,x+.6*u,y+j*lh);c.fillStyle='#fff';c.fillText(l,x+.6*u,y+j*lh)})}
   c.restore()}
  const it=(s.items||[]).slice(0,4);if(!big&&it.length&&t>T){it.forEach((x,j)=>{const at=T+j*Math.max(.8,(dur-T-.4)/Math.max(1,it.length)),k=ease((t-at)/.4);if(k<=0)return;c.save();c.globalAlpha=k;font(c,3.8*u);const w=c.measureText(x).width+5*u,h=6*u,px=W*.06-(1-k)*4*u,py=H*.16+j*(h+1.4*u);c.fillStyle='#000a';rr(c,px,py,w,h,h/2);c.fill();c.strokeStyle=th[3];c.lineWidth=.3*u;c.stroke();c.fillStyle='#fff';c.textAlign='left';c.textBaseline='middle';c.fillText(x,px+2.5*u,py+h/2);c.restore()})}}
-renderFrame=function(c,W,H,P,time){if(!P.reel)return prev(c,W,H,P,time);const S=P.scenes,i=where(P,time),s=S[i];if(!s?._reel?.length)return prev(c,W,H,P,time);
- const u=Math.min(W,H)/100,seed=P.seed||1,t=Math.max(0,time-s.start),dur=s.end-s.start,pl=plan(P,s,i),k=Math.min(pl.n-1,Math.floor(t/pl.d)),lt=t-k*pl.d,th=P.theme==='auto'?genTheme(seed):THEMES[P.theme]||THEMES.midnight;
- c.save();c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,W,H);c.fillStyle='#000';c.fillRect(0,0,W,H);
- const sat=1.05+R(seed,41)*.25,con=1.02+R(seed,42)*.14,warm=R(seed,43);try{c.filter=`contrast(${con}) saturate(${sat})`}catch(e){}
- const TR=.35,style=pl.tr(k),first=(i===0&&k===0),pv=prevSeg(P,i,k);
+
+const prev=renderFrame;
+renderFrame=function(c,W,H,P,time){if(!P.reel)return prev(c,W,H,P,time);const L=loc(P,time);if(!L)return prev(c,W,H,P,time);
+ const mode=performance.now()<expUntil?'export':(playing||busy)?'play':'scrub',{i,s,n,d,k,t,lt}=L,S=P.scenes,dur=s.end-s.start,u=Math.min(W,H)/100,seed=P.seed||1,th=P.theme==='auto'?genTheme(seed):THEMES[P.theme]||THEMES.midnight,sg=s.reel[k];
+ if(!vid(sg).ready){if(lt>d-1&&k<n-1)vid(s.reel[k+1]);return prev(c,W,H,P,time)}
+ c.save();c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,W,H);c.fillStyle='#000';c.fillRect(0,0,W,H);c.imageSmoothingEnabled=true;c.imageSmoothingQuality='high';
+ const keep=new Set([sg]);if(lt>d-1&&k<n-1){const nx=s.reel[k+1];vid(nx);keep.add(nx)}
+ const con=1.08+R(seed,42)*.08,sat=1.15+R(seed,41)*.2,bri=1+R(seed,44)*.03;try{c.filter=`contrast(${con}) saturate(${sat}) brightness(${bri})`}catch(e){}
+ const style=Math.floor(R(seed,i*31+k+5)*4),first=(i===0&&k===0),pv=lt<TR?prevOf(P,i,k):null;
  if(lt<TR&&(pv||first)){const e=ease(lt/TR);
-  if(first){drawAt(c,W,H,P,i,k,lt);c.globalAlpha=1-e;c.fillStyle='#000';c.fillRect(0,0,W,H);c.globalAlpha=1}
-  else{const[pi,pk]=pv,ps=S[pi],pp=plan(P,ps,pi);seg(c,W,H,ps._reel[pk],pp.d,pp.kb(pk),pp.d);
-   c.save();if(style===0){c.globalAlpha=e;drawAt(c,W,H,P,i,k,lt)}
-   else if(style===1){c.globalAlpha=e<.5?0:(e-.5)*2;drawAt(c,W,H,P,i,k,lt)}
-   else if(style===2){drawAt(c,W,H,P,i,k,lt)}
-   else if(style===3){c.translate((1-e)*W,0);drawAt(c,W,H,P,i,k,lt)}
-   else{c.translate(W/2,H/2);const z=1.3-.3*e;c.scale(z,z);c.translate(-W/2,-H/2);c.globalAlpha=Math.min(1,e*2);drawAt(c,W,H,P,i,k,lt)}
-   c.restore();
-   if(style===1&&e<.5){c.globalAlpha=1-e*2;c.fillStyle='#000';c.fillRect(0,0,W,H);c.globalAlpha=1}
-   if(style===2||style===4){c.globalAlpha=Math.pow(1-e,2)*(style===2?.9:.35);c.fillStyle='#fff';c.fillRect(0,0,W,H);c.globalAlpha=1}}}
- else drawAt(c,W,H,P,i,k,lt);
- c.filter='none';
- c.globalCompositeOperation='soft-light';c.globalAlpha=.18+warm*.2;c.fillStyle=th[3];c.fillRect(0,0,W,H);c.globalCompositeOperation='source-over';c.globalAlpha=1;
- let g=c.createRadialGradient(W/2,H/2,Math.min(W,H)*.35,W/2,H/2,Math.max(W,H)*.78);g.addColorStop(0,'#0000');g.addColorStop(1,'#0008');c.fillStyle=g;c.fillRect(0,0,W,H);
- g=c.createLinearGradient(0,H*.55,0,H);g.addColorStop(0,'#0000');g.addColorStop(1,'#000a');c.fillStyle=g;c.fillRect(0,H*.55,W,H*.45);
+  if(first){drawSeg(c,W,H,P,i,k,sg,lt,d,mode);c.filter='none';c.globalAlpha=1-e;c.fillStyle='#000';c.fillRect(0,0,W,H);c.globalAlpha=1}
+  else{keep.add(pv.sg);const pe=EL.get(pv.sg);if(pe?.ready){const pt=pv.sg.dur?Math.min(pv.sg.dur-.05,(pv.sg.off||0)+pv.d):pv.d;drawEl(c,W,H,pe.el,1)}
+   c.save();
+   if(style===0){c.globalAlpha=e;drawSeg(c,W,H,P,i,k,sg,lt,d,mode)}
+   else if(style===1){c.globalAlpha=e<.5?0:(e-.5)*2;drawSeg(c,W,H,P,i,k,sg,lt,d,mode)}
+   else if(style===2){c.translate((1-e)*W,0);drawSeg(c,W,H,P,i,k,sg,lt,d,mode)}
+   else{c.translate(W/2,H/2);const z=1.12-.12*e;c.scale(z,z);c.translate(-W/2,-H/2);c.globalAlpha=e;drawSeg(c,W,H,P,i,k,sg,lt,d,mode)}
+   c.restore();c.filter='none';
+   if(style===1&&e<.5){c.globalAlpha=1-e*2;c.fillStyle='#000';c.fillRect(0,0,W,H);c.globalAlpha=1}}}
+ else drawSeg(c,W,H,P,i,k,sg,lt,d,mode);
+ c.filter='none';trim(keep);POOL.forEach(x=>{if(!keep.has(x)){const e=EL.get(x);if(e&&!e.el.paused)e.el.pause()}});
+ if(R(seed,45)<.5){c.globalCompositeOperation='soft-light';c.globalAlpha=.07;c.fillStyle=th[3];c.fillRect(0,0,W,H);c.globalCompositeOperation='source-over';c.globalAlpha=1}
+ let g=c.createRadialGradient(W/2,H/2,Math.min(W,H)*.45,W/2,H/2,Math.max(W,H)*.8);g.addColorStop(0,'#0000');g.addColorStop(1,'#0006');c.fillStyle=g;c.fillRect(0,0,W,H);
+ g=c.createLinearGradient(0,H*.6,0,H);g.addColorStop(0,'#0000');g.addColorStop(1,'#0008');c.fillStyle=g;c.fillRect(0,H*.6,W,H*.4);
  if(P.cinematic){c.fillStyle='#000';c.fillRect(0,0,W,H*.08);c.fillRect(0,H*.92,W,H*.08)}
  overlay(c,W,H,P,s,i,t,dur,u,th);caption(c,W,H,P,time,u);
- const cr=s._reel[k]?.credit;if(cr&&/CC|Wikimedia/i.test(cr)&&lt<2){font(c,2.4*u,500);c.textAlign='left';c.textBaseline='alphabetic';c.fillStyle='#fffc';c.fillText(cr,u*3,H-u*3)}
+ const cr=sg.credit;if(cr&&/CC|Wikimedia/i.test(cr)&&lt<2){font(c,2.4*u,500);c.textAlign='left';c.textBaseline='alphabetic';c.fillStyle='#fffc';c.fillText(cr,u*3,H-u*3)}
  if(P.brand){font(c,3.2*u,600);c.textAlign='center';c.textBaseline='alphabetic';c.fillStyle='#fffc';c.fillText(P.brand,W/2,u*5)}
  if(LOGO&&P.logo!==false){const h=u*9,w=Math.min(u*24,h*LOGO.width/LOGO.height);c.drawImage(LOGO,u*3,u*3,w,w*LOGO.height/LOGO.width)}
  if(P.bar){c.fillStyle=th[3];c.fillRect(0,H-u,W*clamp(time/S[S.length-1].end),u)}
  c.restore()};
+
+/* ---------- খোঁজা: বিষয়ের সাথে মিল অনুযায়ী র‍্যাঙ্ক ---------- */
+const STOP=new Set('the and for with from that this into over under near very more some your have been are was were'.split(' '));
+const words=q=>String(q).toLowerCase().split(/[^a-z0-9]+/).filter(w=>w.length>2&&!STOP.has(w)).map(w=>w.replace(/s$/,''));
+const overlap=(ws,text)=>{const t=String(text).toLowerCase();return ws.filter(w=>t.includes(w)).length};
+const cache=new Map();
+async function pexels(q,wide){const get=async o=>{const r=await fetch('https://api.pexels.com/videos/search?'+new URLSearchParams({query:q,per_page:30,orientation:o,size:'medium'}),{headers:{Authorization:kit.pexels}});if(!r.ok)throw new Error('pexels '+r.status);return(await r.json()).videos||[]},ws=words(q);
+ let vs=await get(wide?'landscape':'portrait');if(!wide&&vs.length<4)vs=vs.concat(await get('landscape'));
+ return vs.map(v=>{const fs=(v.video_files||[]).filter(x=>x.file_type==='video/mp4'&&x.width&&x.height),ok=fs.filter(x=>Math.min(x.width,x.height)<=1080).sort((a,b)=>Math.min(b.width,b.height)-Math.min(a.width,a.height)),f=ok[0]||fs.sort((a,b)=>a.width-b.width)[0];if(!f)return null;
+  const port=v.height>v.width;return{url:f.link,dur:v.duration||0,credit:`ফুটেজ: ${v.user?.name||'Pexels'} · Pexels`,sc:overlap(ws,String(v.url||'').split('/video/')[1]||'')*2+(port===!wide?1:0)+(Math.min(f.width,f.height)>=1000?.5:0)}}).filter(Boolean)}
+async function pixabay(q,wide){const r=await fetch('https://pixabay.com/api/videos/?'+new URLSearchParams({key:kit.pixabay,q:q.slice(0,90),per_page:40,safesearch:'true'}));if(!r.ok)throw new Error('pixabay '+r.status);const ws=words(q);
+ return((await r.json()).hits||[]).map(h=>{const v=h.videos||{},f=[v.large,v.medium,v.small].find(x=>x&&x.url&&(!x.size||x.size<45e6)&&x.width&&Math.min(x.width,x.height)<=1080)||[v.medium,v.small].find(x=>x&&x.url);if(!f)return null;const port=f.height>f.width;
+  return{url:f.url,dur:h.duration||0,credit:`ফুটেজ: ${h.user||'Pixabay'} · Pixabay`,sc:overlap(ws,h.tags)*2+(port===!wide?.7:0)+(Math.min(f.width,f.height)>=1000?.5:0)}}).filter(Boolean)}
+async function search(q,wide){const key=q+wide;if(cache.has(key))return cache.get(key);let l=[];
+ if(kit.pexels)try{l=l.concat(await pexels(q,wide))}catch(e){console.warn(e)}
+ if(kit.pixabay)try{l=l.concat(await pixabay(q,wide))}catch(e){console.warn(e)}
+ if(!l.length)try{l=await commonsSearch(q)}catch(e){console.warn(e)}
+ l.sort((a,b)=>(b.sc||0)-(a.sc||0));cache.set(key,l);return l}
+async function probe(blob){const url=URL.createObjectURL(blob),v=document.createElement('video');v.muted=true;v.preload='metadata';v.src=url;try{await new Promise((ok,no)=>{v.onloadedmetadata=ok;v.onerror=()=>no(0);setTimeout(()=>no(0),15000)});return{dur:v.duration,w:v.videoWidth,h:v.videoHeight}}finally{URL.revokeObjectURL(url)}}
+async function grab(x,need){const r=await fetch(x.url);if(!r.ok)throw 0;const blob=await r.blob();if(blob.size>45e6)throw 0;const m=await probe(blob);if(!isFinite(m.dur)||m.dur<Math.min(need,2.5))throw 0;const dur=m.dur,off=Math.random()*Math.max(0,dur-need);return{blob,off,dur,need,credit:x.credit,url:x.url}}
+const shorter=q=>{const w=q.trim().split(/\s+/);return w.length>2?w.slice(-2).join(' '):''};
+
+async function fetchReel(p,force,only){const wide=p.format==='16:9',old=new Set(hist()),mine=new Set(),newly=[];let last='',got=0,asked=0;
+ if(!kit.pexels&&!kit.pixabay&&p===P)toast('Pexels বা Pixabay-এর ফ্রি কী ছাড়া ফুটেজ কম ও কম মিলবে। "ব্র্যান্ড ও ব্যাকআপ" পাতায় কী বসান।');
+ for(let i=0;i<p.scenes.length;i++){const s=p.scenes[i];if(only!=null&&i!==only)continue;if(hasReel(s)&&!force)continue;
+  const dur=s.end-s.start,n=Math.max(1,Math.min(4,Math.ceil(dur/4))),need=dur/n,ph=String(s.footage||'').split('|').map(x=>x.trim()).filter(Boolean),base=ph.length?ph:[s.photo,photoQuery(p,s),last].filter(Boolean);if(!base.length)continue;asked++;
+  const picked=[];
+  for(let k=0;k<n;k++){const qs=[...new Set([base[k%base.length],...base,shorter(base[k%base.length]),last].filter(Boolean))];let done=false;
+   for(const q of qs){if(done)break;let l=[];try{l=await search(q,wide)}catch(e){}
+    let pool=l.filter(x=>!mine.has(x.url)&&!old.has(x.url)&&(!x.dur||x.dur>=Math.min(need,3)));if(!pool.length)pool=l.filter(x=>!mine.has(x.url));
+    const top=pool.slice(0,6);for(let t=0;t<4&&top.length;t++){const j=Math.min(top.length-1,Math.floor(Math.random()*Math.min(3,top.length))),x=top.splice(j,1)[0];try{const g=await grab(x,need);picked.push(g);mine.add(x.url);newly.push(x.url);done=true;break}catch(e){console.warn('reel',e)}}}}
+  if(picked.length){last=base[0];s.reel=picked;s.credit=picked[0].credit;s.credits=[...new Set(picked.map(g=>g.credit))];got++;if(p===P&&location.hash==='#edit')paint()}}
+ remember(newly);
+ if(p===P){save();toast(got?bnNum(`${got}টি সিনে আসল ফুটেজ বসেছে।`):asked?'ফুটেজ পাওয়া যায়নি। ইংরেজি খোঁজার শব্দ বদলে আবার চেষ্টা করুন।':'')}}
+const sp=startPhotos;
+startPhotos=force=>{if(P?.reel){const p=P;photoJob=photoJob.then(()=>fetchReel(p,force)).catch(e=>console.warn(e));return}sp(force)};
+const la=loadAssets;loadAssets=async function(){await la();if(P?.reel){const s=P.scenes.find(hasReel);if(s)vid(s.reel[0])}};
+const mp=makePrompt;makePrompt=()=>mp().replace('নিয়ম:\n','নিয়ম:\n- প্রতিটি সিনে footage="..." দাও: ওই মুহূর্তে যা বলা হচ্ছে তার সাথে হুবহু মেলে এমন আসল ক্যামেরায়-তোলা দৃশ্যের ২-৩টি আলাদা ইংরেজি খোঁজার বাক্য, | দিয়ে আলাদা, প্রতিটি ৩-6 শব্দের। অস্পষ্ট শব্দ (technology, concept) নয়, বাস্তব দৃশ্য লেখো, যেমন footage="programmer typing code on laptop|server room blinking lights|hands using smartphone"।\n');
 
 /* ---------- UI ---------- */
 kit.pixabay=kit.pixabay||'';
 const ps=pages.settings;pages.settings=()=>{ps();view.insertAdjacentHTML('beforeend',`<div class="card"><h3>Pixabay ফুটেজ (ঐচ্ছিক, Pexels-এর সাথে একসাথে চলে)</h3><p class="mut">Pixabay-এর ফ্রি API কী (pixabay.com/api/docs পাতায় লগইন করলে দেখা যায়) বসালে আরও বেশি ফুটেজ আসবে। কীটি শুধু আপনার ব্রাউজারে থাকে।</p><label>Pixabay API কী</label><input type="text" data-kit="pixabay" value="${esc(kit.pixabay)}"></div>`)};
 acts.reelOn=()=>{P.reel=true;P.noClip=false;save();toast('ফুটেজ খোঁজা হচ্ছে… সিনভেদে কিছুক্ষণ লাগবে');startPhotos(true)};
 acts.reelOff=()=>{P.reel=false;save();paint();toast('সাধারণ মোডে ফেরা হয়েছে')};
-acts.reelOne=()=>{const p=P,i=sel;toast('এই সিনের ফুটেজ খোঁজা হচ্ছে…');photoJob=photoJob.then(()=>fetchReel(p,true,i)).catch(()=>{})};
-const pe=pages.edit;pages.edit=()=>{pe();const box=$('[data-act=restyle]')?.closest('.card');if(box)box.insertAdjacentHTML('beforeend',`<div class="row" style="margin-top:10px"><button class="primary" data-act="${P.reel?'reelOff':'reelOn'}">${P.reel?'🎬 ফুটেজ-মোড চালু (বন্ধ করুন)':'🎬 পুরো ফুটেজ দিয়ে ভিডিও বানান'}</button>${P.reel?'<button data-act="reelOne">🔄 এই সিনের ফুটেজ বদলান</button><button data-act="clips" style="display:none"></button>':''}</div><div class="mut">ফুটেজ-মোডে প্রতিটি সিনে ভয়েসের বিষয়ের আসল ভিডিও ফুটেজ বসে, তার ওপর ক্যাপশন ও শিরোনাম আসে। সিনের "ইংরেজি খোঁজার শব্দ" বদলে "এই সিনের ফুটেজ বদলান" চাপলে নতুন ফুটেজ আসবে।</div>`)};
+acts.reelOne=()=>{const p=P,i=sel,q=($('#reelq')?.value||'').trim();if(q)p.scenes[i].footage=q;toast('এই সিনের ফুটেজ খোঁজা হচ্ছে…');photoJob=photoJob.then(()=>fetchReel(p,true,i)).catch(()=>{})};
+const pe=pages.edit;pages.edit=()=>{pe();const box=$('[data-act=restyle]')?.closest('.card');if(box)box.insertAdjacentHTML('beforeend',`<div class="row" style="margin-top:10px"><button class="primary" data-act="${P.reel?'reelOff':'reelOn'}">${P.reel?'🎬 ফুটেজ-মোড চালু (বন্ধ করুন)':'🎬 পুরো ফুটেজ দিয়ে ভিডিও বানান'}</button>${P.reel?'<input type="text" id="reelq" placeholder="নির্বাচিত সিনের জন্য ইংরেজি শব্দ (একাধিক হলে | দিয়ে)" style="flex:1;min-width:200px"><button data-act="reelOne">🔄 এই সিনের ফুটেজ বদলান</button><button data-act="clips" style="display:none"></button>':''}</div><div class="mut">ফুটেজ-মোডে প্রতিটি সিনে ভয়েসের বিষয়ের আসল ভিডিও ফুটেজ বসে, তার ওপর ক্যাপশন ও শিরোনাম আসে। সিনের "ইংরেজি খোঁজার শব্দ" বদলে "এই সিনের ফুটেজ বদলান" চাপলে নতুন ফুটেজ আসবে।</div>`)};
 const pn=pages.new;pages.new=()=>{pn();const c=view.querySelector('.card');if(c)c.insertAdjacentHTML('beforeend',`<label style="display:block;margin-top:10px"><input type="checkbox" data-p="reel" ${P.reel?'checked':''}> 🎬 ফুটেজ-ভিডিও মোড: ভয়েসের বিষয়ের আসল ভিডিও ফুটেজ দিয়ে পুরো ভিডিও (Pexels কী থাকলে সেরা ফল)</label>`)};
 })();
 </script>

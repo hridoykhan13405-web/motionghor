@@ -2184,8 +2184,8 @@ function makePrompt(){const dur=voiceBuf?voiceBuf.duration.toFixed(1):null;retur
 শুধু একটি কোড ব্লক দাও, অন্য কোনো কথা নয়। গঠন হুবহু এমন:
 
 @SRT
-00:00.0-00:02.5 প্রথম বাক্যের কথা
-00:02.5-00:05.0 পরের কথা
+00:00.0-00:02.5 প্রথম বাক্যের কথা | kw: english visual keywords
+00:02.5-00:05.0 পরের কথা | kw: another visual keywords
 @SCENES
 S1 00:00.0-00:05.0 question visual=robot photo="humanoid robot" title="প্রশ্নটি" highlight="জোর দেওয়ার শব্দ" tr=zoom
 S2 00:05.0-00:10.0 list title="শিরোনাম" items=["এক","দুই","তিন"] tr=slide
@@ -2209,11 +2209,13 @@ function parseAnswer(raw){const cues=[],scenes=[];const RANGE=/(\d+(?::\d+){1,2}
   if(sm&&m){const rest=line.slice(m.index+m[0].length).trim(),type=(rest.split(/\s+/)[0]||'').toLowerCase();const s={type:TYPES[type]?type:'point',start:sec(m[1]),end:sec(m[2]),items:[],title:''};
    for(const a of rest.matchAll(/(\w+)=(\[[^\]]*\]|"[^"]*"|\S+)/g)){const k=a[1];let v=a[2];if(!['title','sub','value','items','highlight','left','right','tr','visual','photo','footage','marks'].includes(k))continue;if(k==='items')v=[...v.matchAll(/"([^"]*)"/g)].map(x=>x[1]);else v=v.replace(/^"|"$/g,'');s[k]=v}
    if(s.end>s.start)scenes.push(s)}
-  else if(mode==='srt'||m){if(m){const t=line.slice(m.index+m[0].length).trim(),c={start:sec(m[1]),end:sec(m[2]),text:t};if(c.end>c.start){if(t)cues.push(c);else pending=c}}else if(pending&&!/^\d+$/.test(line)){pending.text=line;cues.push(pending);pending=null}}}
+  else if(mode==='srt'||m){if(m){let t=line.slice(m.index+m[0].length).trim(),kw='';const km=t.match(/\|\s*kw\s*[:：]\s*(.*)$/i);if(km){kw=km[1].trim();t=t.slice(0,km.index).trim()}const c={start:sec(m[1]),end:sec(m[2]),text:t};if(kw)c.kw=kw;if(c.end>c.start){if(t)cues.push(c);else pending=c}}else if(pending&&!/^\d+$/.test(line)){pending.text=line;cues.push(pending);pending=null}}}
  return{scenes:tidy(scenes),cues}}
-function tidy(sc){sc.sort((a,b)=>a.start-b.start);let t=0;return sc.map(s=>{const d=Math.max(1,s.end-s.start);const o={...s,start:t,end:t+d};t+=d;return o})}
-function fit(dur){const T=total();if(!T||!dur)return;const k=dur/T;P.scenes.forEach(s=>{s.start*=k;s.end*=k});P.cues.forEach(c=>{c.start*=k;c.end*=k})}
-/* AI ছাড়াই স্ক্রিপ্ট থেকে */
+function tidy(sc){sc.sort((a,b)=>a.start-b.start);const out=[];for(const s of sc){const l=out[out.length-1];if(l&&s.start<l.start+.4)continue;out.push({...s})}out.forEach((s,i)=>{s.start=i?s.start:0;s.end=i<out.length-1?out[i+1].start:Math.max(s.end,s.start+1)});return out}
+function fit(dur){const T=total();if(!T||!dur)return;const ce=Math.max(0,...P.cues.map(c=>c.end)),end=Math.max(T,ce);
+ if(Math.abs(end-dur)>4&&end>dur*1.2||end<dur*.7){const k=dur/end;P.scenes.forEach(s=>{s.start*=k;s.end*=k});P.cues.forEach(c=>{c.start*=k;c.end*=k});return}
+ const last=P.scenes[P.scenes.length-1];if(last.end<dur)last.end=dur;else if(last.end>dur+.3){P.scenes=P.scenes.filter(s=>s.start<dur-.5);P.scenes[P.scenes.length-1].end=dur}
+ P.cues=P.cues.filter(c=>c.start<dur).map(c=>({...c,end:Math.min(c.end,dur)}))}
 function autoBoard(){const parts=(P.script.match(/[^।.!?\n]+[।.!?]*/g)||[]).map(s=>s.trim()).filter(Boolean);let t=0;P.cues=[];P.scenes=parts.map((s,i)=>{const d=Math.max(2.5,s.split(/\s+/).length*.45),o={start:t,end:t+d,items:[],title:s,tr:Object.keys(TRANS)[i%5]};P.cues.push({start:t,end:t+d,text:s});t+=d;const num=s.match(/[\d.]+\s*%/);o.type=s.endsWith('?')?'question':num?'stat':i===0?'title':i===parts.length-1?'cta':i%4===2?'character':'point';if(num)o.value=num[0];if(o.type==='cta')o.sub='ফলো করুন';return o});if(voiceBuf)fit(voiceBuf.duration)}
 /* ---------- শব্দ: নিজে তৈরি মিউজিক, তাই কপিরাইট নেই ---------- */
 const MUSIC={none:'মিউজিক নেই',calm:'শান্ত',tech:'টেক',happy:'হাসিখুশি',cinema:'সিনেমাটিক'};
@@ -2295,7 +2297,7 @@ async del(d){if(!confirm('ভিডিওটি মুছবেন?'))return;cle
 toPrompt(){if(!P.voice&&!P.script.trim())return toast('ভয়েস অথবা স্ক্রিপ্ট দিন');go('prompt')},
 auto(){if(!P.script.trim())return toast('আগে স্ক্রিপ্ট লিখুন');autoBoard();if(!P.scenes.length)return toast('স্ক্রিপ্টে কোনো বাক্য পাওয়া যায়নি');sel=0;time=Math.min(1.8,(P.scenes[0].end-P.scenes[0].start)*.7);save();go('edit')},
 copy(){copy($('#pr').value)},copyOpen(){copy($('#pr').value);window.open(STUDIO,'_blank')},
-board(){const r=parseAnswer($('#ans').value);if(!r.scenes.length)return toast('কোনো সিন পাওয়া যায়নি। পুরো কোড বক্সটি পেস্ট করুন।');P.scenes=r.scenes;P.cues=r.cues;if(voiceBuf&&Math.abs(total()-voiceBuf.duration)>.5)fit(voiceBuf.duration);sel=0;time=Math.min(1.8,(P.scenes[0].end-P.scenes[0].start)*.7);save();go('edit');toast(bnNum(`${r.scenes.length}টি সিন তৈরি হয়েছে`))},
+board(){const r=parseAnswer($('#ans').value);if(!r.scenes.length)return toast('কোনো সিন পাওয়া যায়নি। পুরো কোড বক্সটি পেস্ট করুন।');P.scenes=r.scenes;P.cues=r.cues;if(voiceBuf)fit(voiceBuf.duration);sel=0;time=Math.min(1.8,(P.scenes[0].end-P.scenes[0].start)*.7);save();go('edit');toast(bnNum(`${r.scenes.length}টি সিন তৈরি হয়েছে`))},
 sel(d){stop();sel=+d.i;time=P.scenes[sel].start+Math.min(1.8,(P.scenes[sel].end-P.scenes[sel].start)*.7);pages.edit()},
 add(){const t=total();P.scenes.push({type:'point',title:'নতুন লেখা',items:[],start:t,end:t+4,tr:'rise'});sel=P.scenes.length-1;save();pages.edit()},
 rm(){if(P.scenes.length<2)return toast('অন্তত একটি সিন থাকতে হবে');P.scenes.splice(sel,1);retime();save();pages.edit()},
@@ -2353,7 +2355,7 @@ acts.backup=async()=>{clearTimeout(saveT);await flush();const all=await store('r
 // ব্যাকআপ ফাইল বাইরের হতে পারে, তাই প্রতিটি মান যাচাই করা হয়
 const safe=(v,list,d)=>Object.hasOwn(list,v)?v:d;
 async function restoreFile(file){const data=JSON.parse(await file.text());if(data.app!=='motionghor')throw 0;let n=0;
- for(const p of data.projects){if(!Array.isArray(p.scenes))continue;const id=String(p.id).replace(/[^\w-]/g,'')||'p'+Date.now()+n;p.voice=await fromURL(p.voice);p.musicFile=await fromURL(p.musicFile);for(const s of p.scenes){s.type=safe(s.type,TYPES,'point');s.tr=safe(s.tr,TRANS,'fade');s.start=+s.start||0;s.end=+s.end||s.start+3;s.items=Array.isArray(s.items)?s.items.map(String):[];if(s.image)s.image=await fromURL(s.image);if(s.photoBlob)s.photoBlob=await fromURL(s.photoBlob);if(s.clipBlob)s.clipBlob=await fromURL(s.clipBlob);if(Array.isArray(s.reel))s.reel=(await Promise.all(s.reel.map(async r=>r&&{blob:await fromURL(r.blob),off:+r.off||0,dur:+r.dur||0,need:+r.need||0,credit:String(r.credit||''),url:String(r.url||'')}))).filter(r=>r&&r.blob);else delete s.reel}
+ for(const p of data.projects){if(!Array.isArray(p.scenes))continue;const id=String(p.id).replace(/[^\w-]/g,'')||'p'+Date.now()+n;p.voice=await fromURL(p.voice);p.musicFile=await fromURL(p.musicFile);for(const s of p.scenes){s.type=safe(s.type,TYPES,'point');s.tr=safe(s.tr,TRANS,'fade');s.start=+s.start||0;s.end=+s.end||s.start+3;s.items=Array.isArray(s.items)?s.items.map(String):[];if(s.image)s.image=await fromURL(s.image);if(s.photoBlob)s.photoBlob=await fromURL(s.photoBlob);if(s.clipBlob)s.clipBlob=await fromURL(s.clipBlob);if(Array.isArray(s.reel))s.reel=(await Promise.all(s.reel.map(async r=>r&&{blob:await fromURL(r.blob),off:+r.off||0,dur:+r.dur||0,need:+r.need||0,...(r.t1>0?{t0:+r.t0||0,t1:+r.t1}:{}),q:String(r.q||''),text:String(r.text||''),credit:String(r.credit||''),url:String(r.url||'')}))).filter(r=>r&&r.blob);else delete s.reel}
   await store('readwrite',o=>o.put({...blank(),...p,id,theme:safe(p.theme,THEMES,'midnight'),bg:safe(p.bg,BGS,'aurora'),format:safe(p.format,FORMATS,'9:16')}));n++}
  const k=data.kit||{};kit={name:String(k.name||''),theme:safe(k.theme,THEMES,''),outro:String(k.outro||''),logo:String(k.logo||'').startsWith('data:image/')?k.logo:''};saveKit();loadLogo();return n}
 addEventListener('input',e=>{const k=e.target.dataset?.kit;if(k){kit[k]=e.target.value;saveKit()}});
@@ -2701,10 +2703,11 @@ const tgt=(sg,e,lt)=>Math.max(0,Math.min((sg.dur||e.el.duration||1e9)-.05,(sg.of
 const TR=.35;
 function where(P,time){const S=P.scenes;let i=S.findIndex(s=>time<s.end);if(i<0)i=S.length-1;return i}
 const hasReel=s=>s?.reel?.length;
-function loc(P,time){const i=where(P,time),s=P.scenes[i];if(!hasReel(s))return null;const n=s.reel.length,d=(s.end-s.start)/n,t=Math.max(0,time-s.start),k=Math.min(n-1,Math.floor(t/d));return{i,s,n,d,k,t,lt:t-k*d}}
-function prevOf(P,i,k){const s=P.scenes[i];if(k>0)return{sg:s.reel[k-1],d:(s.end-s.start)/s.reel.length};const ps=P.scenes[i-1];if(hasReel(ps)){const n=ps.reel.length;return{sg:ps.reel[n-1],d:(ps.end-ps.start)/n}}return null}
-/* এক্সপোর্টের সময় প্রতিটি ফ্রেমের আগে সঠিক মুহূর্তে সিক করে নেয় */
-window.reelPrep=async(P,time)=>{if(!P.reel)return;expUntil=performance.now()+800;const L=loc(P,time);if(!L)return;const keep=new Set(),need=[[L.s.reel[L.k],L.lt]];keep.add(L.s.reel[L.k]);
+const LEAD=.15,vt=(P,t)=>Math.max(0,Math.min((P.scenes.length?P.scenes[P.scenes.length-1].end:0)-.01,t+(P.sync||0)));
+const segT=(s,k)=>{const r=s.reel[k],n=s.reel.length,dur=s.end-s.start;return r.t1!==undefined?[r.t0,r.t1]:[k*dur/n,(k+1)*dur/n]};
+function loc(P,time){const i=where(P,time),s=P.scenes[i];if(!hasReel(s))return null;const n=s.reel.length,t=Math.max(0,time-s.start);let k=0;for(let q=0;q<n;q++)if(t>=segT(s,q)[0]-1e-6)k=q;const[a,b]=segT(s,k);return{i,s,n,d:b-a,k,t,lt:t-a}}
+function prevOf(P,i,k){const s=P.scenes[i];if(k>0){const[a,b]=segT(s,k-1);return{sg:s.reel[k-1],d:b-a}}const ps=P.scenes[i-1];if(hasReel(ps)){const n=ps.reel.length,[a,b]=segT(ps,n-1);return{sg:ps.reel[n-1],d:b-a}}return null}
+window.reelPrep=async(P,time)=>{if(!P.reel)return;time=vt(P,time);expUntil=performance.now()+800;const L=loc(P,time);if(!L)return;const keep=new Set(),need=[[L.s.reel[L.k],L.lt]];keep.add(L.s.reel[L.k]);
  if(L.lt<TR){const pv=prevOf(P,L.i,L.k);if(pv){need.push([pv.sg,pv.d]);keep.add(pv.sg)}}
  if(L.lt>L.d-1&&L.k<L.n-1){keep.add(L.s.reel[L.k+1]);vid(L.s.reel[L.k+1])}
  for(const[sg,lt]of need){const e=vid(sg);await e.p;if(e.ready){e.el.pause();await seeked(e.el,tgt(sg,e,lt))}}trim(keep)};
@@ -2738,15 +2741,15 @@ function rrp(c,x,y,w,h,r){r=Math.min(r,w/2,h/2);c.beginPath();c.moveTo(x+r,y);c.
 function shp(c,g,f,u,r){if(f===6)rrp(c,g.x,g.y,g.w,g.h,Math.min(g.w,g.h)*.44);else if(f===7){const k=Math.min(g.w,g.h)*.12;c.beginPath();c.moveTo(g.x+k,g.y);c.lineTo(g.x+g.w,g.y);c.lineTo(g.x+g.w,g.y+g.h-k);c.lineTo(g.x+g.w-k,g.y+g.h);c.lineTo(g.x,g.y+g.h);c.lineTo(g.x,g.y+k);c.closePath()}else if(f===8)rrp(c,g.x,g.y,g.w,g.h,4*u);else rrp(c,g.x,g.y,g.w,g.h,(f===2?.8:r)*u)}
 /* ---------- ভয়েস থেকে স্বয়ংক্রিয় মার্ক ---------- */
 const SPOT=[[.3,.42],[.68,.5],[.5,.28],[.34,.72],[.7,.3],[.5,.62]];
-function marks(P,s,i){const sig=(P.cues?.length||0)+'|'+s.start+'|'+s.end+'|'+(s.marks||'')+'|'+(s.items||[]).join();if(s._mk&&s._mks===sig)return s._mk;const dur=s.end-s.start,seed=P.seed||1,off=Math.floor(R(seed,i*5+2)*6);let list=[];
- const spot=j=>{const p=SPOT[(off+j*2)%6];return[clamp(p[0]+(R(seed,i*9+j)-.5)*.1,.15,.85),clamp(p[1]+(R(seed,i*11+j)-.5)*.1,.18,.82)]};
- if(s.marks)list=String(s.marks).split('|').map(x=>x.trim()).filter(Boolean).slice(0,4).map((x,j)=>{const p=x.split('@').map(y=>y.trim()),m=(p[1]||'').match(/([\d.]+)\s*[,;]\s*([\d.]+)/);let px,py;if(m){px=+m[1];py=+m[2];if(px>1||py>1){px/=100;py/=100}}else[px,py]=spot(j);return{label:p[0],x:clamp(px,.1,.9),y:clamp(py,.12,.88),detail:p[2]||''}});
- if(list.length){list.forEach((m,j)=>{const w=String(m.label).toLowerCase().split(/\s+/)[0],cue=(P.cues||[]).find(q=>q.start>=s.start-.2&&q.end<=s.end+.4&&w.length>1&&q.text.toLowerCase().includes(w));m.at=cue?clamp(cue.start-s.start,.8,dur-1):.9+j*Math.max(1.1,(dur-2)/list.length);m.span=Math.max(2.2,(dur-m.at)/Math.max(1,list.length-j))})}
- else{const cs=(P.cues||[]).filter(q=>q.end>s.start+.25&&q.start<s.end-.25);
-  if(cs.length){const n=Math.min(4,cs.length),groups=[];for(let g=0;g<n;g++){const a=Math.floor(g*cs.length/n),b=Math.floor((g+1)*cs.length/n);groups.push(cs.slice(a,b))}
-   list=groups.map((gr,j)=>{const text=gr.map(q=>q.text).join(' ').trim(),ws=text.replace(/[।,.!?"“”:;]/g,'').split(/\s+/).filter(Boolean),[px,py]=spot(j),st=gr[0].start,en=gr[gr.length-1].end;return{label:ws.slice(0,4).join(' '),detail:text.length>120?text.slice(0,117)+'…':text,x:px,y:py,at:clamp(st-s.start,.7,dur-1),span:Math.max(1.6,en-st)}})}
-  else list=(s.items||[]).slice(0,4).map((t,j)=>{const[px,py]=spot(j);return{label:t,detail:'',x:px,y:py,at:.9+j*Math.max(1.1,(dur-2)/Math.max(1,(s.items||[]).length)),span:2.4}})}
- s._mks=sig;return s._mk=list.sort((a,b)=>a.at-b.at)}
+const shortT=t=>{t=String(t).replace(/\s+/g,' ').trim();if(t.length<=70)return t;const c=t.slice(0,68),k=c.lastIndexOf(' ');return(k>34?c.slice(0,k):c)+'…'};
+function marks(P,s,i){const sig=(P.cues?.length||0)+'|'+s.start+'|'+s.end+'|'+(s.items||[]).join()+'|'+(P.sync||0);if(s._mk&&s._mks===sig)return s._mk;const dur=s.end-s.start;let list=[];
+ const cs=(P.cues||[]).filter(q=>q.end>s.start+.2&&q.start<s.end-.2).sort((a,b)=>a.start-b.start);
+ if(cs.length){let g=[];cs.forEach(q=>{const l=g[g.length-1];if(l&&q.end-q.start<1.6&&l.end-l.start<5){l.end=q.end;l.text+=' '+q.text}else g.push({start:q.start,end:q.end,text:q.text})});
+  while(g.length>5){let b=0,bl=1e9;for(let k=0;k<g.length-1;k++){const l=g[k].end-g[k].start+g[k+1].end-g[k+1].start;if(l<bl){bl=l;b=k}}g[b].end=g[b+1].end;g[b].text+=' '+g[b+1].text;g.splice(b+1,1)}
+  list=g.map(x=>({label:shortT(x.text),detail:'',x:.5,y:.5,at:Math.max(0,x.start-s.start-LEAD),span:1.4}))}
+ else list=(s.items||[]).slice(0,5).map((t,j,a)=>({label:t,detail:'',x:.5,y:.5,at:.6+j*Math.max(1,(dur-1.4)/a.length),span:2.4}));
+ list.forEach((m,k)=>{m.span=Math.max(.8,(k<list.length-1?list[k+1].at:dur)-m.at)});
+ s._mks=sig;return s._mk=list}
 const act=(m,t)=>t>=m.at&&t<m.at+m.span;
 
 /* ---------- ব্যাকগ্রাউন্ড (৮) ও সাজ (৮) ---------- */
@@ -2809,7 +2812,7 @@ function drawSeg(c,W,H,P,i,k,sg,lt,d,mode){const e=vid(sg);if(!e.ready)return fa
  const bx=BG.getContext('2d');bx.imageSmoothingQuality='high';const[vw,vh]=dim(el),bs=Math.max(bw/vw,bh/vh)*(1.25+.05*Math.sin(p*3.14)),sh=st.bg===2?Math.sin(CUR.t*.5)*bw*.04:0;bx.drawImage(el,(bw-vw*bs)/2+sh,(bh-vh*bs)/2,vw*bs,vh*bs);
  c.save();c.imageSmoothingQuality='high';c.filter='saturate(1.35) brightness(.58)';c.drawImage(BG,0,0,W,H);c.filter='none';c.restore();
  bgFx(c,W,H,g,st,th,CUR.t,seed,u);deco(c,W,H,g,st,th,CUR.t,seed,u,CUR.i);
- const am=mk.find(m=>act(m,CUR.t)),ke=am?ease((CUR.t-am.at)/.6)*(1-clamp((CUR.t-am.at-am.span+.4)/.4)):0,ent=clamp(CUR.t/(.75*st.dur/.75));
+ const am=null,ke=0,ent=clamp(CUR.t/(.75*st.dur/.75));
  c.save();enter(c,g,st.e,ent,W,H,CUR.t,st);frameBack(c,g,st.f,u,acc,st);
  c.save();shp(c,st.f===1||st.f===8||st.f===2?I:g,st.f===1?0:st.f,u,st.f===2?.4:st.f===8?2:st.rad);c.clip();
  const V=(st.f===6||st.f===7)?g:I,zf=z*(1+.3*ke),sc=Math.max(V.w/vw,V.h/vh)*zf,dw=vw*sc,dh=vh*sc,fx=am?am.x:.5,fy=am?am.y:.5,ox=(.5-fx)*Math.min(dw-V.w,V.w*.4)*ke,oy=(.5-fy)*Math.min(dh-V.h,V.h*.4)*ke,x0=V.x+(V.w-dw)/2+ox,y0=V.y+(V.h-dh)/2+oy;
@@ -2858,16 +2861,16 @@ function drawMarks(c,W,H,P,s,t,u,th){const st=SC(P,CUR.i),g=geo(W,H,st),I=innerR
   ls.forEach((l,j)=>{const rev=Math.floor(l.length*clamp((t-.3-j*.3)/.5));c.fillStyle='#fff';c.fillText(l.slice(0,Math.max(0,rev)),x+5*u,y0+j*fs*1.2)});if(sub){font(c,fs*.5,500);c.fillStyle=acc;c.fillText(sub,x+5*u,y0+ls.length*fs*1.2+fs*.1,w-9*u)}c.restore();return}
  head(c,W,H,s,t,u,acc,st.head);
  const mk=cmp(marks(P,s,CUR.i),st.f);if(!mk.length)return;
- mk.forEach((m,j)=>{if(t<m.at)return;if(act(m,t))marker(c,I,m,j,st.m,t,u,acc,st);else{c.save();c.globalAlpha=.85*ease((t-m.at)/.4);badge(c,I.x+m.x*I.w,I.y+m.y*I.h,2.2*u,j+1,false,acc,u);c.restore()}});
+ 
  const vis=mk.map((m,j)=>[m,j]).filter(([m])=>t>=m.at);if(!vis.length)return;const[m,j]=vis[vis.length-1],a=ease((t-m.at)/.5),x=g.px,y=g.py,w=g.pw,PH=g.ph;
- if(st.co===1){c.save();c.globalAlpha=a;panelCard(c,x,y+(1-a)*3*u,w,PH,acc,u);badge(c,x+5*u,y+5.6*u+(1-a)*3*u,3*u,j+1,true,acc,u);c.textAlign='left';c.textBaseline='middle';c.fillStyle='#fff';font(c,4.2*u,800);c.fillText(m.label,x+9.6*u,y+5.6*u,w-12*u);
+ if(st.co===1){c.save();c.globalAlpha=a;panelCard(c,x,y+(1-a)*3*u,w,PH,acc,u);badge(c,x+5*u,y+5.6*u+(1-a)*3*u,3*u,j+1,true,acc,u);c.textAlign='left';c.textBaseline='middle';c.fillStyle='#fff';font(c,4.2*u,800);wrap(c,m.label,w-12*u).slice(0,3).forEach((l,q)=>c.fillText(l,x+9.6*u,y+5.6*u+q*4.8*u));
   const det=m.detail||'',rev=Math.floor(det.length*clamp((t-m.at)/Math.max(.8,Math.min(m.span,2.2))));font(c,2.9*u,500);c.fillStyle='#ffffffe0';wrap(c,det.slice(0,rev),w-7*u).slice(0,g.k==='l'?9:4).forEach((l,q)=>c.fillText(l,x+3.5*u,y+12.5*u+q*3.7*u));
   const pr=clamp((t-m.at)/m.span);c.fillStyle='#fff3';c.fillRect(x+3.5*u,y+PH-3.2*u,w-7*u,.7*u);c.fillStyle=acc;c.fillRect(x+3.5*u,y+PH-3.2*u,(w-7*u)*pr,.7*u);mk.forEach((q,n)=>{c.fillStyle=n===j?acc:'#fff5';c.beginPath();c.arc(x+w-4*u-(mk.length-1-n)*2.6*u,y+5.6*u,.8*u,0,7);c.fill()});c.restore()}
  else if(st.co===2){const h=Math.min(PH,g.k==='l'?PH*.5:15*u),yy=g.k==='l'?y+PH/2-h/2:y+PH*.15,rv=ease((t-m.at)/.5);c.save();c.beginPath();c.rect(x,yy-2*u,w*rv,h+4*u);c.clip();c.fillStyle='#000d';c.fillRect(x,yy,w,h);c.fillStyle=acc;c.fillRect(x,yy,h*.7,h);c.fillStyle='#000';font(c,h*.42,900);c.textAlign='center';c.textBaseline='middle';c.fillText(bnNum(String(j+1)),x+h*.35,yy+h/2);
-  c.textAlign='left';c.fillStyle='#fff';font(c,3.8*u,800);c.fillText(m.label,x+h*.7+2.5*u,yy+h*.3,w-h*.7-4*u);font(c,2.7*u,500);c.fillStyle='#ffffffd5';wrap(c,(m.detail||'').slice(0,Math.floor((m.detail||'').length*clamp((t-m.at)/1.2))),w-h*.7-4*u).slice(0,g.k==='l'?4:2).forEach((l,q)=>c.fillText(l,x+h*.7+2.5*u,yy+h*.6+q*3.3*u));c.fillStyle=acc;c.fillRect(x,yy+h-.6*u,w*clamp((t-m.at)/m.span),.6*u);c.restore()}
- else if(st.co===3){const mx=I.x+m.x*I.w,my=I.y+m.y*I.h,bw=Math.min(I.w*.62,34*u),bx0=clamp(m.x<.5?mx+4*u:mx-bw-4*u,I.x+u,I.x+I.w-bw-u);font(c,2.8*u,500);const det=wrap(c,(m.detail||'').slice(0,Math.floor((m.detail||'').length*clamp((t-m.at)/1.2))),bw-5*u).slice(0,3),bh=(m.detail?9.5+det.length*3.4:8)*u,by0=clamp(m.y<.5?my+5*u:my-bh-5*u,I.y+u,I.y+I.h-bh-u),k=eob(a);c.save();c.translate(bx0+bw/2,by0+bh/2);c.scale(k,k);c.translate(-bw/2,-bh/2);rrp(c,0,0,bw,bh,2*u);c.fillStyle='#fff';c.fill();c.fillStyle='#111';c.textAlign='left';c.textBaseline='middle';font(c,3.3*u,800);c.fillText(m.label,2.5*u,3.6*u,bw-5*u);font(c,2.7*u,500);c.fillStyle='#333';det.forEach((l,q)=>c.fillText(l,2.5*u,8.2*u+q*3.4*u));c.restore();
+  c.textAlign='left';c.fillStyle='#fff';font(c,3.8*u,800);wrap(c,m.label,w-h*.7-4*u).slice(0,2).forEach((l,q)=>c.fillText(l,x+h*.7+2.5*u,yy+h*.32+q*4.4*u));font(c,2.7*u,500);c.fillStyle='#ffffffd5';wrap(c,(m.detail||'').slice(0,Math.floor((m.detail||'').length*clamp((t-m.at)/1.2))),w-h*.7-4*u).slice(0,g.k==='l'?4:2).forEach((l,q)=>c.fillText(l,x+h*.7+2.5*u,yy+h*.6+q*3.3*u));c.fillStyle=acc;c.fillRect(x,yy+h-.6*u,w*clamp((t-m.at)/m.span),.6*u);c.restore()}
+ else if(false){const mx=I.x+m.x*I.w,my=I.y+m.y*I.h,bw=Math.min(I.w*.62,34*u),bx0=clamp(m.x<.5?mx+4*u:mx-bw-4*u,I.x+u,I.x+I.w-bw-u);font(c,2.8*u,500);const det=wrap(c,(m.detail||'').slice(0,Math.floor((m.detail||'').length*clamp((t-m.at)/1.2))),bw-5*u).slice(0,3),bh=(m.detail?9.5+det.length*3.4:8)*u,by0=clamp(m.y<.5?my+5*u:my-bh-5*u,I.y+u,I.y+I.h-bh-u),k=eob(a);c.save();c.translate(bx0+bw/2,by0+bh/2);c.scale(k,k);c.translate(-bw/2,-bh/2);rrp(c,0,0,bw,bh,2*u);c.fillStyle='#fff';c.fill();c.fillStyle='#111';c.textAlign='left';c.textBaseline='middle';font(c,3.3*u,800);c.fillText(m.label,2.5*u,3.6*u,bw-5*u);font(c,2.7*u,500);c.fillStyle='#333';det.forEach((l,q)=>c.fillText(l,2.5*u,8.2*u+q*3.4*u));c.restore();
   const ph=Math.min(7*u,PH/Math.max(2,mk.length));c.save();mk.forEach((q,n)=>{if(t<q.at)return;const yy=y+n*(ph+1.2*u),on=act(q,t);c.globalAlpha=on?1:.55;panelCard(c,x,yy,w,ph,acc,u,on);c.fillStyle=on?acc:'#fff3';c.beginPath();c.arc(x+3.4*u,yy+ph/2,2*u,0,7);c.fill();c.fillStyle=on?'#000':'#fff';font(c,2.4*u,800);c.textAlign='center';c.textBaseline='middle';c.fillText(bnNum(String(n+1)),x+3.4*u,yy+ph/2+.1*u);c.textAlign='left';c.fillStyle='#fff';font(c,3*u,700);c.fillText(q.label,x+6.8*u,yy+ph/2,w-8*u)});c.restore()}
- else if(st.co===4){c.save();const nx=x+4*u,top=y+2*u,bot=y+PH-2*u;c.strokeStyle='#fff4';c.lineWidth=.4*u;c.beginPath();c.moveTo(nx,top);c.lineTo(nx,bot);c.stroke();const step=(bot-top)/Math.max(1,mk.length);mk.forEach((q,n)=>{if(t<q.at)return;const on=act(q,t),yy=top+n*step+(on?0:0),aa=ease((t-q.at)/.4);c.globalAlpha=aa;c.fillStyle=on?acc:'#000c';c.strokeStyle=on?'#fff':acc;c.lineWidth=.35*u;c.beginPath();c.arc(nx,yy+2*u,on?2.2*u:1.5*u,0,7);c.fill();c.stroke();c.textAlign='left';c.textBaseline='middle';c.fillStyle='#fff';font(c,(on?3.6:3)*u,on?800:600);c.fillText(q.label,nx+4.2*u,yy+2*u,w-10*u);if(on&&q.detail){font(c,2.6*u,500);c.fillStyle='#ffffffd0';wrap(c,q.detail.slice(0,Math.floor(q.detail.length*clamp((t-q.at)/1.2))),w-10*u).slice(0,2).forEach((l,z)=>c.fillText(l,nx+4.2*u,yy+6*u+z*3.2*u))}});c.restore()}
+ else if(st.co===4){c.save();const nx=x+4*u,top=y+2*u,bot=y+PH-2*u;c.strokeStyle='#fff4';c.lineWidth=.4*u;c.beginPath();c.moveTo(nx,top);c.lineTo(nx,bot);c.stroke();const step=(bot-top)/Math.max(1,mk.length);mk.forEach((q,n)=>{if(t<q.at)return;const on=act(q,t),yy=top+n*step+(on?0:0),aa=ease((t-q.at)/.4);c.globalAlpha=aa;c.fillStyle=on?acc:'#000c';c.strokeStyle=on?'#fff':acc;c.lineWidth=.35*u;c.beginPath();c.arc(nx,yy+2*u,on?2.2*u:1.5*u,0,7);c.fill();c.stroke();c.textAlign='left';c.textBaseline='middle';c.fillStyle='#fff';font(c,(on?3.6:3)*u,on?800:600);wrap(c,q.label,w-10*u).slice(0,on?2:1).forEach((l,z)=>c.fillText(l,nx+4.2*u,yy+2*u+z*3.9*u));if(on&&q.detail){font(c,2.6*u,500);c.fillStyle='#ffffffd0';wrap(c,q.detail.slice(0,Math.floor(q.detail.length*clamp((t-q.at)/1.2))),w-10*u).slice(0,2).forEach((l,z)=>c.fillText(l,nx+4.2*u,yy+6*u+z*3.2*u))}});c.restore()}
  else{const show=vis.slice(-(g.k==='l'?4:3)),eh=g.k==='l'?PH/Math.max(3,show.length)-1.2*u:PH/3-1*u;
   show.forEach(([q,n],z)=>{const on=act(q,t),aa=ease((t-q.at)/.5),yy=y+z*(eh+1.2*u)+(1-aa)*3*u,xx=x-(1-aa)*3*u;c.save();c.globalAlpha=aa*(on?1:.6);panelCard(c,xx,yy,w,eh,acc,u,on);
    c.fillStyle=on?acc:'#fff3';c.beginPath();c.arc(xx+3.6*u,yy+eh/2,2.2*u,0,7);c.fill();c.fillStyle=on?'#000':'#fff';font(c,2.6*u,800);c.textAlign='center';c.textBaseline='middle';c.fillText(bnNum(String(n+1)),xx+3.6*u,yy+eh/2+.1*u);
@@ -2889,7 +2892,7 @@ function overlay(c,W,H,P,s,i,t,dur,u,th){const big=['title','question','stat','c
  const it=(s.items||[]).slice(0,4);if(!big&&it.length&&t>T){it.forEach((x,j)=>{const at=T+j*Math.max(.8,(dur-T-.4)/Math.max(1,it.length)),k=ease((t-at)/.4);if(k<=0)return;c.save();c.globalAlpha=k;font(c,3.8*u);const w=c.measureText(x).width+5*u,h=6*u,px=W*.06-(1-k)*4*u,py=H*.16+j*(h+1.4*u);c.fillStyle='#000a';rr(c,px,py,w,h,h/2);c.fill();c.strokeStyle=th[3];c.lineWidth=.3*u;c.stroke();c.fillStyle='#fff';c.textAlign='left';c.textBaseline='middle';c.fillText(x,px+2.5*u,py+h/2);c.restore()})}}
 
 const prev=renderFrame;
-renderFrame=function(c,W,H,P,time){if(!P.reel)return prev(c,W,H,P,time);const L=loc(P,time);if(!L)return prev(c,W,H,P,time);
+renderFrame=function(c,W,H,P,time){if(!P.reel)return prev(c,W,H,P,time);time=vt(P,time);const L=loc(P,time);if(!L)return prev(c,W,H,P,time);
  const mode=performance.now()<expUntil?'export':(playing||busy)?'play':'scrub',{i,s,n,d,k,t,lt}=L,S=P.scenes,dur=s.end-s.start,u=Math.min(W,H)/100,seed=P.seed||1,th=P.theme==='auto'?genTheme(seed):THEMES[P.theme]||THEMES.midnight,sg=s.reel[k];
  if(!vid(sg).ready){if(lt>d-1&&k<n-1)vid(s.reel[k+1]);return prev(c,W,H,P,time)}
  CUR.t=t;CUR.i=i;CUR.s=s;CUR.th=th;c.save();c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,W,H);c.fillStyle='#000';c.fillRect(0,0,W,H);c.imageSmoothingEnabled=true;c.imageSmoothingQuality='high';
@@ -2942,30 +2945,62 @@ async function getBlob(u){try{const r=await fetch(u);if(!r.ok)throw new Error('H
 async function grab(x,need){let blob=null;for(const u of[x.url,...(x.alt||[])]){try{blob=await getBlob(u);if(blob.size>45e6){blob=null;continue}if(blob.size<20e3){blob=null;continue}break}catch(e){blob=null}}if(!blob)throw 0;const m=await probe(blob);if(!isFinite(m.dur)||m.dur<Math.min(need,2.5)){LOG('ক্লিপ খুব ছোট বা চালানো যায়নি');throw 0}const dur=m.dur,off=Math.random()*Math.max(0,dur-need);return{blob,off,dur,need,credit:x.credit,url:x.url}}
 const shorter=q=>{const w=q.trim().split(/\s+/);return w.length>2?w.slice(-2).join(' '):''};
 
-async function fetchReel(p,force,only){const wide=p.format==='16:9',old=new Set(hist()),mine=new Set(),newly=[];let last='',got=0,asked=0;
+const STOPW=new Set('a an the and or but of to in on at for from with by is are was were be been being it its this that these those as into over under about than then so if not no we you your our i he she they them his her their what which who whom how why when where there here do does did have has had can could will would should may might just also very more most some any each many much such only own same too s t about up out one two three first second'.split(' '));
+const tcache=new Map();
+async function tr(text){text=String(text||'').trim().slice(0,200);if(!text)return'';if(!/[^\x00-\x7f]/.test(text))return text;if(tcache.has(text))return tcache.get(text);let out='';
+ try{const r=await fetch('https://api.mymemory.translated.net/get?'+new URLSearchParams({q:text,langpair:'bn|en'}));if(r.ok){const j=await r.json();out=String(j?.responseData?.translatedText||'');if(/MYMEMORY|QUERY LENGTH|INVALID/i.test(out))out=''}else LOG('অনুবাদ সেবা সাড়া দেয়নি (HTTP '+r.status+')')}catch(e){LOG('অনুবাদ সেবায় পৌঁছানো যায়নি, কীওয়ার্ড/সিন-শব্দ দিয়ে খোঁজা হবে')}
+ tcache.set(text,out);return out}
+const kwOf=t=>{const w=String(t).toLowerCase().replace(/[^a-z0-9\s-]/g,' ').split(/\s+/).filter(x=>x.length>2&&!STOPW.has(x));return[...new Set(w)].slice(0,4).join(' ')};
+function segsOf(p,s){const dur=s.end-s.start,cs=(p.cues||[]).filter(q=>q.end>s.start+.2&&q.start<s.end-.2).sort((a,b)=>a.start-b.start);let L=[];
+ if(!cs.length){const n=Math.max(1,Math.min(4,Math.ceil(dur/4)));for(let k=0;k<n;k++)L.push({t0:k*dur/n,t1:(k+1)*dur/n,text:'',kw:''});return L}
+ cs.forEach((q,k)=>L.push({t0:k?Math.max(0,q.start-s.start-LEAD):0,text:q.text,kw:q.kw||''}));
+ L.forEach((g,k)=>g.t1=k<L.length-1?L[k+1].t0:dur);
+ const mg=(k)=>{const a=L[k],b=L[k+1];a.t1=b.t1;a.text=(a.text+' '+b.text).trim();a.kw=[a.kw,b.kw].filter(Boolean).join('|');L.splice(k+1,1)};
+ for(let k=0;k<L.length-1;){if(L[k].t1-L[k].t0<2.2)mg(k);else k++}
+ if(L.length>1&&L[L.length-1].t1-L[L.length-1].t0<2.2){const a=L[L.length-2],b=L.pop();a.t1=b.t1;a.text=(a.text+' '+b.text).trim();a.kw=[a.kw,b.kw].filter(Boolean).join('|')}
+ while(L.length>8){let b=0,bl=1e9;for(let k=0;k<L.length-1;k++){const l=L[k+1].t1-L[k].t0;if(l<bl){bl=l;b=k}}mg(b)}
+ const O=[];L.forEach(g=>{const d=g.t1-g.t0;if(d>7.5){const m=Math.ceil(d/6);for(let j=0;j<m;j++)O.push({...g,t0:g.t0+j*d/m,t1:g.t0+(j+1)*d/m})}else O.push(g)});return O}
+async function fetchReel(p,force,only){const wide=p.format==='16:9',old=new Set(hist()),mine=new Set(),newly=[];let got=0,asked=0;
  if(!kit.pexels&&!kit.pixabay&&p===P)toast('Pexels বা Pixabay-এর ফ্রি কী ছাড়া ফুটেজ কম ও কম মিলবে। "ব্র্যান্ড ও ব্যাকআপ" পাতায় কী বসান।');
- for(let i=0;i<p.scenes.length;i++){const s=p.scenes[i];if(only!=null&&i!==only)continue;if(hasReel(s)&&!force)continue;
-  const dur=s.end-s.start,n=Math.max(1,Math.min(4,Math.ceil(dur/4))),need=dur/n,ph=String(s.footage||'').split('|').map(x=>x.trim()).filter(Boolean),base=ph.length?ph:[s.photo,photoQuery(p,s),last].filter(Boolean);if(!base.length)continue;asked++;
-  const picked=[];
-  for(let k=0;k<n;k++){const qs=[...new Set([base[k%base.length],...base,shorter(base[k%base.length]),last].filter(Boolean))];let done=false;
-   for(const q of qs){if(done)break;let l=[];try{l=await search(q,wide)}catch(e){}
+ const jobs=[];
+ for(let i=0;i<p.scenes.length;i++){const s=p.scenes[i];if(only!=null&&i!==only)continue;if(hasReel(s)&&!force)continue;asked++;
+  const ph=String(s.footage||'').split('|').map(x=>x.trim()).filter(Boolean),sg=segsOf(p,s);s._tmp=new Array(sg.length);
+  sg.forEach((g,k)=>jobs.push({s,i,k,g,n:sg.length,ph}))}
+ let ji=0,done=0;
+ async function work(){while(ji<jobs.length){const J=jobs[ji++],{s,g,k,ph}=J,need=Math.max(1.5,g.t1-g.t0);
+   const qs=[];String(g.kw||'').split('|').map(x=>x.trim()).filter(Boolean).forEach(x=>qs.push(x));
+   if(ph.length)qs.push(ph[Math.min(ph.length-1,Math.floor(k*ph.length/J.n))]);
+   if(g.text){const en=await tr(g.text),w=kwOf(en);if(w){qs.push(w);const w2=w.split(' ').slice(0,2).join(' ');if(w2!==w)qs.push(w2)}}
+   [s.photo,photoQuery(p,s)].filter(Boolean).forEach(x=>qs.push(x));
+   const uq=[...new Set(qs)].slice(0,6);let ok=null,used='';
+   for(const q of uq){if(ok)break;let l=[];try{l=await search(q,wide)}catch(e){}
     let pool=l.filter(x=>!mine.has(x.url)&&!old.has(x.url)&&(!x.dur||x.dur>=Math.min(need,3)));if(!pool.length)pool=l.filter(x=>!mine.has(x.url));
-    const top=pool.slice(0,6);for(let t=0;t<4&&top.length;t++){const j=Math.min(top.length-1,Math.floor(Math.random()*Math.min(3,top.length))),x=top.splice(j,1)[0];try{const g=await grab(x,need);picked.push(g);mine.add(x.url);newly.push(x.url);done=true;break}catch(e){console.warn('reel',e)}}}}
-  if(picked.length){last=base[0];s.reel=picked;s.credit=picked[0].credit;s.credits=[...new Set(picked.map(g=>g.credit))];got++;if(p===P&&location.hash==='#edit')paint()}}
+    const top=pool.slice(0,5);for(let t=0;t<3&&top.length;t++){const j=Math.min(top.length-1,Math.floor(Math.random()*Math.min(2,top.length))),x=top.splice(j,1)[0];if(mine.has(x.url))continue;mine.add(x.url);try{const r=await grab(x,need);ok=r;used=q;newly.push(x.url);break}catch(e){}}}
+   if(ok)s._tmp[k]={...ok,t0:g.t0,t1:g.t1,q:used,text:(g.text||'').slice(0,60)};else s._tmp[k]={miss:1,t0:g.t0,t1:g.t1,q:uq[0]||'',text:(g.text||'').slice(0,60)};
+   done++;if(p===P)toast(bnNum(`ফুটেজ নামছে… ${done}/${jobs.length}`))}}
+ await Promise.all([work(),work(),work()]);
+ const seen=new Set();
+ jobs.forEach(J=>{const s=J.s;if(seen.has(s))return;seen.add(s);const t=s._tmp;delete s._tmp;const goodI=t.map((x,k)=>x.miss?-1:k).filter(k=>k>=0);
+  if(!goodI.length){s.reelInfo=t.map(x=>({t0:x.t0,t1:x.t1,q:x.q,text:x.text,ok:0}));return}
+  const fixed=t.map((x,k)=>{if(!x.miss)return x;const nb=goodI.reduce((a,b)=>Math.abs(b-k)<Math.abs(a-k)?b:a),r=t[nb];return{...r,t0:x.t0,t1:x.t1,off:Math.random()*Math.max(0,r.dur-(x.t1-x.t0)),filled:1,q:x.q,text:x.text}});
+  s.reel=fixed;s.credit=fixed[0].credit;s.credits=[...new Set(fixed.map(g=>g.credit))];s.reelInfo=fixed.map(x=>({t0:x.t0,t1:x.t1,q:x.q,text:x.text,ok:x.filled?0:1,credit:x.credit}));got++});
  remember(newly);
- if(p===P){save();toast(got?bnNum(`${got}টি সিনে আসল ফুটেজ বসেছে।`):asked?'ফুটেজ পাওয়া যায়নি। ইংরেজি খোঁজার শব্দ বদলে আবার চেষ্টা করুন।':'')}}
+ if(p===P){save();if(location.hash==='#edit')paint();toast(got?bnNum(`${got}টি সিনে ভয়েস-অনুযায়ী ফুটেজ বসেছে।`):asked?'ফুটেজ পাওয়া যায়নি। কী ও ইন্টারনেট দেখুন, ইংরেজি শব্দ বদলে আবার চেষ্টা করুন।':'')}}
 const sp=startPhotos;
 startPhotos=force=>{if(P?.reel){const p=P;photoJob=photoJob.then(()=>fetchReel(p,force)).catch(e=>console.warn(e));return}sp(force)};
 const la=loadAssets;loadAssets=async function(){await la();if(P?.reel){const s=P.scenes.find(hasReel);if(s)vid(s.reel[0])}};
-const mp=makePrompt;makePrompt=()=>mp().replace('নিয়ম:\n','নিয়ম:\n- প্রতিটি সিনে marks="লেবেল@x,y@এক লাইনের ব্যাখ্যা|..." দাও (সর্বোচ্চ ৩টি): ফুটেজে ওই মুহূর্তে যে জিনিসের কথা বলা হচ্ছে তার নাম, ছবির কোথায় থাকার সম্ভাবনা (x,y ০ থেকে ১০০ শতাংশ) এবং ভয়েসে যা বলা হয়েছে তার সংক্ষিপ্ত ব্যাখ্যা। ভয়েসে যে ক্রমে বলা হয় ওই ক্রমেই লেখো। যেমন marks="Laptop@40,55@কোড লেখার যন্ত্র|Server@70,35@ডেটা এখানে জমে"\n- প্রতিটি সিনে footage="..." দাও: ওই মুহূর্তে যা বলা হচ্ছে তার সাথে হুবহু মেলে এমন আসল ক্যামেরায়-তোলা দৃশ্যের ২-৩টি আলাদা ইংরেজি খোঁজার বাক্য, | দিয়ে আলাদা, প্রতিটি ৩-6 শব্দের। অস্পষ্ট শব্দ (technology, concept) নয়, বাস্তব দৃশ্য লেখো, যেমন footage="programmer typing code on laptop|server room blinking lights|hands using smartphone"।\n');
+const mp=makePrompt;makePrompt=()=>mp().replace('নিয়ম:\n','নিয়ম:\n- @SRT-এর প্রতিটি লাইনের শেষে " | kw: english visual keywords" যোগ করো: ওই বাক্যে যা বলা হচ্ছে তার সাথে হুবহু মেলে এমন আসল ক্যামেরা-দৃশ্যের ৩-৫টি ইংরেজি শব্দ (যেমন: 00:12.0-00:15.5 সার্ভারে ডেটা জমে | kw: data center server racks). বাক্যের সময় ভয়েসের আসল সময়ের সাথে মিলিয়ে দাও।\n- সিনের start সময় অবশ্যই ওই সিনের প্রথম @SRT লাইনের start-এর সমান হবে, সিনগুলো ফাঁক ছাড়া পরপর হবে।\n- marks="..." দিতে হবে না (মার্কার বন্ধ), শুধু footage="..." দাও।\n- (পুরোনো নিয়ম, উপেক্ষা করো) প্রতিটি সিনে marks="লেবেল@x,y@এক লাইনের ব্যাখ্যা|..." দাও (সর্বোচ্চ ৩টি): ফুটেজে ওই মুহূর্তে যে জিনিসের কথা বলা হচ্ছে তার নাম, ছবির কোথায় থাকার সম্ভাবনা (x,y ০ থেকে ১০০ শতাংশ) এবং ভয়েসে যা বলা হয়েছে তার সংক্ষিপ্ত ব্যাখ্যা। ভয়েসে যে ক্রমে বলা হয় ওই ক্রমেই লেখো। যেমন marks="Laptop@40,55@কোড লেখার যন্ত্র|Server@70,35@ডেটা এখানে জমে"\n- প্রতিটি সিনে footage="..." দাও: ওই মুহূর্তে যা বলা হচ্ছে তার সাথে হুবহু মেলে এমন আসল ক্যামেরায়-তোলা দৃশ্যের ২-৩টি আলাদা ইংরেজি খোঁজার বাক্য, | দিয়ে আলাদা, প্রতিটি ৩-6 শব্দের। অস্পষ্ট শব্দ (technology, concept) নয়, বাস্তব দৃশ্য লেখো, যেমন footage="programmer typing code on laptop|server room blinking lights|hands using smartphone"।\n');
 
 /* ---------- স্বয়ংক্রিয়: প্রতিটি নতুন ভিডিও ফুটেজ-মোডে ---------- */
 const blankR=blank;blank=()=>({...blankR(),reel:true,lay:'focus',noClip:false});
 /* ---------- সংস্করণ ও স্ট্যাটাস ---------- */
-const VER='২২-ডিসেম্বর • ব্লার+পপআপ';
+const VER='২৫-ডিসেম্বর • ভয়েস-সিঙ্ক v4';
 document.querySelector('nav')?.insertAdjacentHTML('beforeend',`<span class="mut" style="font-size:11px;padding:6px">সংস্করণ: ${VER}</span>`);
+const syncUI=()=>`<div class="row" style="margin-top:8px;align-items:center"><label>⏱ ভিজুয়াল আগে/পরে (সেকেন্ড): <b id="syv">${(P.sync||0).toFixed(1)}</b></label><input type="range" min="-3" max="3" step="0.1" value="${P.sync||0}" id="syncr" style="flex:1;min-width:160px"><span class="mut">+ দিলে ভিজুয়াল আরও আগে আসবে</span></div>`;
+const detail=()=>{const rows=[];P.scenes.forEach((s,i)=>(s.reelInfo||[]).forEach(x=>rows.push(`<tr><td>${bnNum(i+1)}</td><td>${x.t0!=null?(s.start+x.t0).toFixed(1)+'–'+(s.start+x.t1).toFixed(1):''}</td><td>${esc(x.text||'')}</td><td>${esc(x.q||'')}</td><td>${x.ok?'✓':'✗'}</td></tr>`)));return rows.length?`<details style="margin-top:6px"><summary>প্রতিটি অংশের ফুটেজ তালিকা</summary><div style="overflow:auto;max-height:260px"><table style="font-size:12px"><tr><th>সিন</th><th>সময়</th><th>ভয়েসের কথা</th><th>খোঁজা শব্দ</th><th></th></tr>${rows.join('')}</table></div></details>`:''};
+document.addEventListener('input',e=>{if(e.target.id==='syncr'&&P){P.sync=+e.target.value;const v=$('#syv');if(v)v.textContent=P.sync.toFixed(1);try{save();paint()}catch(_){}}});
 function status(){if(!P?.reel)return'';const n=P.scenes.length,g=P.scenes.filter(hasReel).length,key=kit.pexels||kit.pixabay;
- return`<div class="card" style="border-color:${g===n?'#4ade80':'#fbbf24'}"><b>🎬 ফুটেজ স্ট্যাটাস: ${bnNum(g)}/${bnNum(n)} সিনে আসল ফুটেজ বসেছে</b><div class="mut">${g===n?'সব সিনে ব্লার-ব্যাকগ্রাউন্ড ও পপআপ-কার্ড চলছে।':!key?'⚠️ Pexels/Pixabay কী নেই, তাই বেশির ভাগ সিন লেখা-ভিত্তিক ধরনে আছে। "ব্র্যান্ড ও ব্যাকআপ" পাতায় কী বসান, তারপর সিন বেছে "🔄 ফুটেজ বদলান" চাপুন।':'⚠️ কিছু সিনে ফুটেজ মেলেনি। ওই সিন বেছে ইংরেজি শব্দ লিখে "🔄 ফুটেজ বদলান" চাপুন।'}</div>${g<n&&reelLog.length?`<div class="mut" style="margin-top:6px">কারণ: ${esc(reelLog.slice(-3).join(' • '))}</div>`:''}</div>`}
+ return`<div class="card" style="border-color:${g===n?'#4ade80':'#fbbf24'}"><b>🎬 ফুটেজ স্ট্যাটাস: ${bnNum(g)}/${bnNum(n)} সিনে আসল ফুটেজ বসেছে</b><div class="mut">${g===n?'সব সিনে ব্লার-ব্যাকগ্রাউন্ড ও পপআপ-কার্ড চলছে।':!key?'⚠️ Pexels/Pixabay কী নেই, তাই বেশির ভাগ সিন লেখা-ভিত্তিক ধরনে আছে। "ব্র্যান্ড ও ব্যাকআপ" পাতায় কী বসান, তারপর সিন বেছে "🔄 ফুটেজ বদলান" চাপুন।':'⚠️ কিছু সিনে ফুটেজ মেলেনি। ওই সিন বেছে ইংরেজি শব্দ লিখে "🔄 ফুটেজ বদলান" চাপুন।'}</div>${syncUI()}${detail()}${g<n&&reelLog.length?`<div class="mut" style="margin-top:6px">কারণ: ${esc(reelLog.slice(-3).join(' • '))}</div>`:''}</div>`}
 /* ---------- UI ---------- */
 kit.pixabay=kit.pixabay||'';
 const ps=pages.settings;pages.settings=()=>{ps();view.insertAdjacentHTML('beforeend',`<div class="card"><h3>🔍 ফুটেজ সংযোগ টেস্ট</h3><p class="mut">কী ঠিক আছে কিনা এবং ফুটেজ নামানো যাচ্ছে কিনা এক চাপেই দেখুন।</p><button data-act="reelTest">টেস্ট করুন</button><pre id="reelres" style="white-space:pre-wrap"></pre></div>`);view.insertAdjacentHTML('beforeend',`<div class="card"><h3>Pixabay ফুটেজ (ঐচ্ছিক, Pexels-এর সাথে একসাথে চলে)</h3><p class="mut">Pixabay-এর ফ্রি API কী (pixabay.com/api/docs পাতায় লগইন করলে দেখা যায়) বসালে আরও বেশি ফুটেজ আসবে। কীটি শুধু আপনার ব্রাউজারে থাকে।</p><label>Pixabay API কী</label><input type="text" data-kit="pixabay" value="${esc(kit.pixabay)}"></div>`)};

@@ -2930,10 +2930,10 @@ const cache=new Map();window.reelLog=window.reelLog||[];const LOG=m=>{reelLog.pu
 async function pexels(q,wide){const get=async o=>{const r=await fetch('https://api.pexels.com/videos/search?'+new URLSearchParams({query:q,per_page:30,orientation:o,size:'medium'}),{headers:{Authorization:kit.pexels}});if(!r.ok)throw new Error('pexels '+r.status);return(await r.json()).videos||[]},ws=words(q);
  let vs=await get(wide?'landscape':'portrait');if(!wide&&vs.length<4)vs=vs.concat(await get('landscape'));
  return vs.map(v=>{const fs=(v.video_files||[]).filter(x=>x.file_type==='video/mp4'&&x.width&&x.height),ok=fs.filter(x=>Math.min(x.width,x.height)<=1080).sort((a,b)=>Math.min(b.width,b.height)-Math.min(a.width,a.height)),f=ok[0]||fs.sort((a,b)=>a.width-b.width)[0];if(!f)return null;
-  const port=v.height>v.width;return{url:f.link,dur:v.duration||0,credit:`ফুটেজ: ${v.user?.name||'Pexels'} · Pexels`,sc:overlap(ws,String(v.url||'').split('/video/')[1]||'')*2+(port===!wide?1:0)+(Math.min(f.width,f.height)>=1000?.5:0)}}).filter(Boolean)}
+  const port=v.height>v.width;return{url:f.link,dur:v.duration||0,tags:String(v.url||'').split('/video/')[1]||'',credit:`ফুটেজ: ${v.user?.name||'Pexels'} · Pexels`,sc:overlap(ws,String(v.url||'').split('/video/')[1]||'')*2+(port===!wide?1:0)+(Math.min(f.width,f.height)>=1000?.5:0)}}).filter(Boolean)}
 async function pixabay(q,wide){const r=await fetch('https://pixabay.com/api/videos/?'+new URLSearchParams({key:kit.pixabay,q:q.slice(0,90),per_page:40,safesearch:'true'}));if(!r.ok){LOG(r.status===400||r.status===401||r.status===403?'Pixabay API কী ভুল বা কাজ করছে না (HTTP '+r.status+')':r.status===429?'Pixabay-তে অনেক বেশি রিকোয়েস্ট হয়েছে, কিছুক্ষণ পরে চেষ্টা করুন':'Pixabay সার্চ ব্যর্থ (HTTP '+r.status+')');throw new Error('pixabay '+r.status)}const ws=words(q);
  return((await r.json()).hits||[]).map(h=>{const v=h.videos||{},f=[v.large,v.medium,v.small].find(x=>x&&x.url&&(!x.size||x.size<45e6)&&x.width&&Math.min(x.width,x.height)<=1080)||[v.medium,v.small].find(x=>x&&x.url);if(!f)return null;const port=f.height>f.width;
-  return{url:f.url,alt:[v.large,v.medium,v.small,v.tiny].filter(x=>x&&x.url&&x.url!==f.url&&(!x.size||x.size<45e6)).map(x=>x.url),dur:h.duration||0,credit:`ফুটেজ: ${h.user||'Pixabay'} · Pixabay`,sc:overlap(ws,h.tags)*2+(port===!wide?.7:0)+(Math.min(f.width,f.height)>=1000?.5:0)}}).filter(Boolean)}
+  return{url:f.url,alt:[v.large,v.medium,v.small,v.tiny].filter(x=>x&&x.url&&x.url!==f.url&&(!x.size||x.size<45e6)).map(x=>x.url),dur:h.duration||0,tags:String(h.tags||''),credit:`ফুটেজ: ${h.user||'Pixabay'} · Pixabay`,sc:overlap(ws,h.tags)*2+(port===!wide?.7:0)+(Math.min(f.width,f.height)>=1000?.5:0)}}).filter(Boolean)}
 async function search(q,wide){const key=q+wide;if(cache.has(key))return cache.get(key);let l=[];
  if(kit.pexels)try{l=l.concat(await pexels(q,wide))}catch(e){console.warn(e)}
  if(kit.pixabay)try{l=l.concat(await pixabay(q,wide))}catch(e){console.warn(e)}
@@ -2973,9 +2973,13 @@ async function fetchReel(p,force,only){const wide=p.format==='16:9',old=new Set(
    if(g.text){const en=await tr(g.text),w=kwOf(en);if(w){qs.push(w);const w2=w.split(' ').slice(0,2).join(' ');if(w2!==w)qs.push(w2)}}
    [s.photo,photoQuery(p,s)].filter(Boolean).forEach(x=>qs.push(x));
    const uq=[...new Set(qs)].slice(0,6);let ok=null,used='';
-   for(const q of uq){if(ok)break;let l=[];try{l=await search(q,wide)}catch(e){}
-    let pool=l.filter(x=>!mine.has(x.url)&&!old.has(x.url)&&(!x.dur||x.dur>=Math.min(need,3)));if(!pool.length)pool=l.filter(x=>!mine.has(x.url));
-    const top=pool.slice(0,5);for(let t=0;t<3&&top.length;t++){const j=Math.min(top.length-1,Math.floor(Math.random()*Math.min(2,top.length))),x=top.splice(j,1)[0];if(mine.has(x.url))continue;mine.add(x.url);try{const r=await grab(x,need);ok=r;used=q;newly.push(x.url);break}catch(e){}}}
+   const terms=[...new Set(uq.slice(0,4).flatMap(words))];
+   const pend=[];const seenU=new Set();let nq=0;
+   for(const q of uq){if(nq>=3&&pend.length>=6)break;let l=[];try{l=await search(q,wide)}catch(e){}nq++;
+    const qw=words(q);l.forEach(x=>{if(seenU.has(x.url))return;seenU.add(x.url);const tg=(x.tags||'')+' '+q;const m=overlap(terms,x.tags||''),mq=overlap(qw,x.tags||'');pend.push({x,q,m,mq,score:m*3+mq*2+(x.sc||0)*.3+(old.has(x.url)?-2:0)+(x.dur&&x.dur<Math.min(need,3)?-3:0)})})}
+   pend.sort((a,b)=>b.score-a.score);
+   const good=pend.filter(c=>c.m>0),cand=(good.length?good:pend).filter(c=>!mine.has(c.x.url)).slice(0,5);
+   for(const c of cand){if(mine.has(c.x.url))continue;mine.add(c.x.url);try{const r=await grab(c.x,need);ok=r;used=c.q+(c.m?'':' (আনুমানিক)');newly.push(c.x.url);break}catch(e){}}
    if(ok)s._tmp[k]={...ok,t0:g.t0,t1:g.t1,q:used,text:(g.text||'').slice(0,60)};else s._tmp[k]={miss:1,t0:g.t0,t1:g.t1,q:uq[0]||'',text:(g.text||'').slice(0,60)};
    done++;if(p===P)toast(bnNum(`ফুটেজ নামছে… ${done}/${jobs.length}`))}}
  await Promise.all([work(),work(),work()]);
@@ -2994,7 +2998,7 @@ const mp=makePrompt;makePrompt=()=>mp().replace('নিয়ম:\n','নিয�
 /* ---------- স্বয়ংক্রিয়: প্রতিটি নতুন ভিডিও ফুটেজ-মোডে ---------- */
 const blankR=blank;blank=()=>({...blankR(),reel:true,lay:'focus',noClip:false});
 /* ---------- সংস্করণ ও স্ট্যাটাস ---------- */
-const VER='২৫-ডিসেম্বর • ভয়েস-সিঙ্ক v4';
+const VER='২৫-ডিসেম্বর • ভয়েস-সিঙ্ক v5';
 document.querySelector('nav')?.insertAdjacentHTML('beforeend',`<span class="mut" style="font-size:11px;padding:6px">সংস্করণ: ${VER}</span>`);
 const syncUI=()=>`<div class="row" style="margin-top:8px;align-items:center"><label>⏱ ভিজুয়াল আগে/পরে (সেকেন্ড): <b id="syv">${(P.sync||0).toFixed(1)}</b></label><input type="range" min="-3" max="3" step="0.1" value="${P.sync||0}" id="syncr" style="flex:1;min-width:160px"><span class="mut">+ দিলে ভিজুয়াল আরও আগে আসবে</span></div>`;
 const detail=()=>{const rows=[];P.scenes.forEach((s,i)=>(s.reelInfo||[]).forEach(x=>rows.push(`<tr><td>${bnNum(i+1)}</td><td>${x.t0!=null?(s.start+x.t0).toFixed(1)+'–'+(s.start+x.t1).toFixed(1):''}</td><td>${esc(x.text||'')}</td><td>${esc(x.q||'')}</td><td>${x.ok?'✓':'✗'}</td></tr>`)));return rows.length?`<details style="margin-top:6px"><summary>প্রতিটি অংশের ফুটেজ তালিকা</summary><div style="overflow:auto;max-height:260px"><table style="font-size:12px"><tr><th>সিন</th><th>সময়</th><th>ভয়েসের কথা</th><th>খোঁজা শব্দ</th><th></th></tr>${rows.join('')}</table></div></details>`:''};

@@ -2211,6 +2211,24 @@ function parseAnswer(raw){const cues=[],scenes=[];const RANGE=/(\d+(?::\d+){1,2}
    if(s.end>s.start)scenes.push(s)}
   else if(mode==='srt'||m){if(m){let t=line.slice(m.index+m[0].length).trim(),kw='';const km=t.match(/\|\s*kw\s*[:：]\s*(.*)$/i);if(km){kw=km[1].trim();t=t.slice(0,km.index).trim()}const c={start:sec(m[1]),end:sec(m[2]),text:t};if(kw)c.kw=kw;if(c.end>c.start){if(t)cues.push(c);else pending=c}}else if(pending&&!/^\d+$/.test(line)){pending.text=line;cues.push(pending);pending=null}}}
  return{scenes:tidy(scenes),cues}}
+
+function alignToVoice(){if(!voiceBuf||!P.cues?.length)return null;const sr=voiceBuf.sampleRate,ch=voiceBuf.getChannelData(0),H=Math.round(sr*.01),n=Math.floor(ch.length/H),r=new Float32Array(n);
+ for(let i=0;i<n;i++){let s=0;for(let j=i*H;j<(i+1)*H;j++)s+=ch[j]*ch[j];r[i]=Math.sqrt(s/H)}
+ const srt=[...r].sort((x,y)=>x-y),pk=srt[Math.floor(n*.97)]||0;if(pk<1e-4)return null;const thr=Math.max(pk*.06,srt[Math.floor(n*.2)]*2.5);
+ const sp=Array.from(r,v=>v>thr);for(let i=1;i<n-1;i++)if(!sp[i]&&sp[i-1]&&sp[i+1])sp[i]=true; // fill tiny gaps
+ let S=sp.findIndex((v,i)=>v&&sp[i+1]&&sp[i+2]),E=-1;for(let i=n-1;i>=2;i--)if(sp[i]&&sp[i-1]&&sp[i-2]){E=i;break}if(S<0||E<=S)return null;S=Math.max(0,S/100-.05);E=E/100+.1;
+ const cs=P.cues,t0=cs[0].start,t1=cs[cs.length-1].end,L=Math.max(.001,t1-t0);const lin=t=>S+(t-t0)*(E-S)/L;
+ const needLin=Math.abs(E-t1)>1||Math.abs(S-t0)>.8;
+ const sil=[];for(let i=0;i<n;){if(!sp[i]){let j=i;while(j<n&&!sp[j])j++;if(j-i>=14&&i>0&&j<n)sil.push((i+j)/200);i=j}else i++}
+ const B=[...new Set([...cs.flatMap(c=>[c.start,c.end]),...P.scenes.flatMap(s=>[s.start,s.end])].map(x=>+x.toFixed(3)))].sort((x,y)=>x-y);
+ const M=new Map();let prev=-1,moved=0,sum=0;
+ B.forEach((b,k)=>{let v=needLin?lin(b):b;if(k===0){M.set(b,0);prev=0;return}
+  let best=null,bd=1.4;sil.forEach(m=>{const d=Math.abs(m-v);if(d<bd){bd=d;best=m}});if(best!==null){sum+=Math.abs(best-b);moved++;v=best}
+  v=Math.max(v,prev+.25);M.set(b,v);prev=v});
+ const mp=x=>M.get(+x.toFixed(3))??x;
+ cs.forEach(c=>{c.start=mp(c.start);c.end=mp(c.end)});P.scenes.forEach(s=>{s.start=mp(s.start);s.end=mp(s.end)});
+ P.scenes[0].start=0;const d=voiceBuf.duration;P.scenes[P.scenes.length-1].end=Math.max(d,P.scenes[P.scenes.length-1].end);
+ return{moved,total:B.length,avg:moved?sum/moved:0,lin:needLin,sil:sil.length}}
 function tidy(sc){sc.sort((a,b)=>a.start-b.start);const out=[];for(const s of sc){const l=out[out.length-1];if(l&&s.start<l.start+.4)continue;out.push({...s})}out.forEach((s,i)=>{s.start=i?s.start:0;s.end=i<out.length-1?out[i+1].start:Math.max(s.end,s.start+1)});return out}
 function fit(dur){const T=total();if(!T||!dur)return;const ce=Math.max(0,...P.cues.map(c=>c.end)),end=Math.max(T,ce);
  if(Math.abs(end-dur)>4&&end>dur*1.2||end<dur*.7){const k=dur/end;P.scenes.forEach(s=>{s.start*=k;s.end*=k});P.cues.forEach(c=>{c.start*=k;c.end*=k});return}
@@ -2297,7 +2315,8 @@ async del(d){if(!confirm('ভিডিওটি মুছবেন?'))return;cle
 toPrompt(){if(!P.voice&&!P.script.trim())return toast('ভয়েস অথবা স্ক্রিপ্ট দিন');go('prompt')},
 auto(){if(!P.script.trim())return toast('আগে স্ক্রিপ্ট লিখুন');autoBoard();if(!P.scenes.length)return toast('স্ক্রিপ্টে কোনো বাক্য পাওয়া যায়নি');sel=0;time=Math.min(1.8,(P.scenes[0].end-P.scenes[0].start)*.7);save();go('edit')},
 copy(){copy($('#pr').value)},copyOpen(){copy($('#pr').value);window.open(STUDIO,'_blank')},
-board(){const r=parseAnswer($('#ans').value);if(!r.scenes.length)return toast('কোনো সিন পাওয়া যায়নি। পুরো কোড বক্সটি পেস্ট করুন।');P.scenes=r.scenes;P.cues=r.cues;if(voiceBuf)fit(voiceBuf.duration);sel=0;time=Math.min(1.8,(P.scenes[0].end-P.scenes[0].start)*.7);save();go('edit');toast(bnNum(`${r.scenes.length}টি সিন তৈরি হয়েছে`))},
+align(){if(!voiceBuf)return toast('এই ভিডিওতে ভয়েস ফাইল নেই');try{const q=alignToVoice();if(!q)return toast('ভয়েসে স্পষ্ট কথা পাওয়া যায়নি');P.scenes.forEach(s=>{delete s.reel;delete s.reelInfo});save();paint();toast(bnNum(`${q.total}টি সীমা ভয়েসের বিরতির সাথে মেলানো হয়েছে। ফুটেজ আবার নামছে…`));startPhotos(true)}catch(e){toast('মেলানো যায়নি')}},
+board(){const r=parseAnswer($('#ans').value);if(!r.scenes.length)return toast('কোনো সিন পাওয়া যায়নি। পুরো কোড বক্সটি পেস্ট করুন।');P.scenes=r.scenes;P.cues=r.cues;if(voiceBuf){fit(voiceBuf.duration);try{const q=alignToVoice();if(q)window.__al=q}catch(e){console.warn(e)}}sel=0;time=Math.min(1.8,(P.scenes[0].end-P.scenes[0].start)*.7);save();go('edit');toast(bnNum(`${r.scenes.length}টি সিন তৈরি হয়েছে`))},
 sel(d){stop();sel=+d.i;time=P.scenes[sel].start+Math.min(1.8,(P.scenes[sel].end-P.scenes[sel].start)*.7);pages.edit()},
 add(){const t=total();P.scenes.push({type:'point',title:'নতুন লেখা',items:[],start:t,end:t+4,tr:'rise'});sel=P.scenes.length-1;save();pages.edit()},
 rm(){if(P.scenes.length<2)return toast('অন্তত একটি সিন থাকতে হবে');P.scenes.splice(sel,1);retime();save();pages.edit()},
@@ -2998,9 +3017,9 @@ const mp=makePrompt;makePrompt=()=>mp().replace('নিয়ম:\n','নিয�
 /* ---------- স্বয়ংক্রিয়: প্রতিটি নতুন ভিডিও ফুটেজ-মোডে ---------- */
 const blankR=blank;blank=()=>({...blankR(),reel:true,lay:'focus',noClip:false});
 /* ---------- সংস্করণ ও স্ট্যাটাস ---------- */
-const VER='২৫-ডিসেম্বর • ভয়েস-সিঙ্ক v6';
+const VER='২৫-ডিসেম্বর • ভয়েস-সিঙ্ক v7';
 document.querySelector('nav')?.insertAdjacentHTML('beforeend',`<span class="mut" style="font-size:11px;padding:6px">সংস্করণ: ${VER}</span>`);
-const syncUI=()=>`<div class="row" style="margin-top:8px;align-items:center"><label>⏱ ভিজুয়াল আগে/পরে (সেকেন্ড): <b id="syv">${(P.sync||0).toFixed(1)}</b></label><input type="range" min="-3" max="3" step="0.1" value="${P.sync||0}" id="syncr" style="flex:1;min-width:160px"><span class="mut">+ দিলে ভিজুয়াল আরও আগে আসবে</span></div>`;
+const syncUI=()=>`<div class="row" style="margin-top:8px;align-items:center"><label>⏱ ভিজুয়াল আগে/পরে (সেকেন্ড): <b id="syv">${(P.sync||0).toFixed(1)}</b></label><input type="range" min="-3" max="3" step="0.1" value="${P.sync||0}" id="syncr" style="flex:1;min-width:160px"><span class="mut">+ দিলে ভিজুয়াল আরও আগে আসবে</span><button data-act="align">🎯 ভয়েসের সাথে সময় মিলান</button></div>`;
 const detail=()=>{const rows=[];P.scenes.forEach((s,i)=>(s.reelInfo||[]).forEach(x=>rows.push(`<tr><td>${bnNum(i+1)}</td><td>${x.t0!=null?(s.start+x.t0).toFixed(1)+'–'+(s.start+x.t1).toFixed(1):''}</td><td>${esc(x.text||'')}</td><td>${esc(x.q||'')}</td><td>${x.ok?'✓':'✗'}</td></tr>`)));return rows.length?`<details style="margin-top:6px"><summary>প্রতিটি অংশের ফুটেজ তালিকা</summary><div style="overflow:auto;max-height:260px"><table style="font-size:12px"><tr><th>সিন</th><th>সময়</th><th>ভয়েসের কথা</th><th>খোঁজা শব্দ</th><th></th></tr>${rows.join('')}</table></div></details>`:''};
 document.addEventListener('input',e=>{if(e.target.id==='syncr'&&P){P.sync=+e.target.value;const v=$('#syv');if(v)v.textContent=P.sync.toFixed(1);try{save();paint()}catch(_){}}});
 function status(){if(!P?.reel)return'';const n=P.scenes.length,g=P.scenes.filter(hasReel).length,key=kit.pexels||kit.pixabay;

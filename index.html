@@ -2174,7 +2174,7 @@ async function flush(){if(!P)return;const copy={...P,updated:Date.now(),scenes:P
 const newSeed=()=>crypto.getRandomValues(new Uint32Array(1))[0]||1;
 const pick=(list,not)=>{const o=list.filter(x=>x!==not);return o[Math.floor(Math.random()*o.length)]};
 function restyle(){P.seed=newSeed();P.bg='auto';if(!P.lockColor)P.theme='auto';let last;P.scenes.forEach(s=>{last=s.tr=pick(Object.keys(TRANS),last);s.v=0})}
-let blank=()=>({capStyle:(window.CAPKEYS||['box','word','outline'])[Math.floor(Math.random()*(window.CAPKEYS||[1,2,3]).length)],seed:newSeed(),id:'p'+Date.now(),name:'নতুন ভিডিও',format:'9:16',theme:'auto',bg:'auto',cinematic:false,captions:true,bar:true,brand:'',music:'calm',musicVol:.25,voiceVol:1,sfx:true,script:'',scenes:[],cues:[],voice:null});
+let blank=()=>({capStyle:(window.CAPKEYS||['box','word','outline'])[Math.floor(Math.random()*(window.CAPKEYS||[1,2,3]).length)],seed:newSeed(),id:'p'+Date.now(),name:'নতুন ভিডিও',format:'9:16',theme:'auto',bg:'auto',cinematic:false,captions:true,bar:false,brand:'',music:'calm',musicVol:.25,voiceVol:1,sfx:true,script:'',scenes:[],cues:[],voice:null});
 async function loadAssets(){voiceBuf=null;ENV=null;if(P.voice)try{voiceBuf=await audioCtx().decodeAudioData(await P.voice.arrayBuffer());ENV=envelope(voiceBuf)}catch(e){toast('অডিও ফাইলটি পড়া যায়নি')}
  await Promise.all(P.scenes.map(async s=>{if(s.image)s._img=await createImageBitmap(s.image).catch(()=>null);if(s.photoBlob)s._photo=await createImageBitmap(s.photoBlob).catch(()=>null)}))}
 const audioCtx=()=>AC||(AC=new AudioContext());
@@ -2253,6 +2253,16 @@ async function play(){if(playing)return stop();const c=audioCtx();await c.resume
 /* ---------- ভিডিও তৈরি ---------- */
 let cancel=false;
 async function renderAudio(){const rate=48000,off=new OfflineAudioContext(2,Math.ceil(total()*rate),rate);scheduleAudio(off,0,0);return off.startRendering()}
+
+const yieldNow=()=>new Promise(r=>{const ch=yieldNow.ch||(yieldNow.ch=new MessageChannel);ch.port1.onmessage=()=>r();ch.port2.postMessage(0)});
+const KA={n:0,src:null,rel:null,wl:null,
+ on(){KA.n++;if(KA.n>1)return;try{const c=audioCtx();c.resume();const b=c.createBuffer(1,c.sampleRate,c.sampleRate),d=b.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=(Math.random()*2-1)*2e-4;const s=c.createBufferSource();s.buffer=b;s.loop=true;s.connect(c.destination);s.start();KA.src=s}catch(e){}
+  try{navigator.locks?.request('mg-work',()=>new Promise(r=>{KA.rel=r}))}catch(e){}
+  KA.wake()},
+ wake(){try{if(KA.n&&!KA.wl&&document.visibilityState==='visible')navigator.wakeLock?.request('screen').then(w=>{KA.wl=w;w.addEventListener('release',()=>{KA.wl=null})}).catch(()=>{})}catch(e){}},
+ off(){KA.n=Math.max(0,KA.n-1);if(KA.n)return;try{KA.src?.stop()}catch(e){}KA.src=null;try{KA.rel?.()}catch(e){}KA.rel=null;try{KA.wl?.release()}catch(e){}KA.wl=null}};
+document.addEventListener('visibilitychange',()=>KA.wake());
+let EXPING=0;window.addEventListener('beforeunload',e=>{if(EXPING){e.preventDefault();e.returnValue=''}});
 async function exportMP4(q,onp){const[w,h]=size(q),fps=30,n=Math.ceil(total()*fps),audio=await renderAudio();
  const bitrate=Math.min(45e6,Math.round(w*h*fps*.3));let vc=null;for(const codec of['avc1.640033','avc1.4d0032','avc1.42003e']){const cfg={codec,width:w,height:h,bitrate,framerate:fps,latencyMode:"quality"};if((await VideoEncoder.isConfigSupported(cfg)).supported){vc=cfg;break}}if(!vc)throw new Error('no-h264');
  let ac=null,mux;if(window.AudioEncoder)for(const[codec,name]of[['mp4a.40.2','aac'],['opus','opus']]){const cfg={codec,sampleRate:48000,numberOfChannels:2,bitrate:192000};if((await AudioEncoder.isConfigSupported(cfg)).supported){ac={cfg,name};break}}
@@ -2260,11 +2270,13 @@ async function exportMP4(q,onp){const[w,h]=size(q),fps=30,n=Math.ceil(total()*fp
  const target=new Mp4Muxer.ArrayBufferTarget();mux=new Mp4Muxer.Muxer({target,fastStart:'in-memory',video:{codec:'avc',width:w,height:h},audio:{codec:ac.name,numberOfChannels:2,sampleRate:48000}});
  let err=null;const ve=new VideoEncoder({output:(c,m)=>mux.addVideoChunk(c,m),error:e=>err=e});ve.configure(vc);const ae=new AudioEncoder({output:(c,m)=>mux.addAudioChunk(c,m),error:e=>err=e});ae.configure(ac.cfg);
  const L=audio.getChannelData(0),R=audio.getChannelData(1);for(let i=0;i<audio.length;i+=4800){const len=Math.min(4800,audio.length-i),d=new Float32Array(len*2);d.set(L.subarray(i,i+len));d.set(R.subarray(i,i+len),len);const a=new AudioData({format:'f32-planar',sampleRate:48000,numberOfFrames:len,numberOfChannels:2,timestamp:Math.round(i/48000*1e6),data:d});ae.encode(a);a.close()}
- const cv=new OffscreenCanvas(w,h),x=cv.getContext('2d');for(let f=0;f<n;f++){if(cancel||err)break;if(window.reelPrep)await reelPrep(P,f/fps);renderFrame(x,w,h,P,f/fps);const fr=new VideoFrame(cv,{timestamp:Math.round(f*1e6/fps),duration:Math.round(1e6/fps)});ve.encode(fr,{keyFrame:f%60===0});fr.close();while(ve.encodeQueueSize>8&&!err)await new Promise(r=>setTimeout(r,4));if(f%10===0){onp(f/n);await new Promise(r=>setTimeout(r,0))}}
+ const cv=new OffscreenCanvas(w,h),x=cv.getContext('2d');for(let f=0;f<n;f++){if(cancel||err)break;if(window.reelPrep)await reelPrep(P,f/fps);renderFrame(x,w,h,P,f/fps);const fr=new VideoFrame(cv,{timestamp:Math.round(f*1e6/fps),duration:Math.round(1e6/fps)});ve.encode(fr,{keyFrame:f%60===0});fr.close();while(ve.encodeQueueSize>8&&!err)await yieldNow();if(f%10===0){onp(f/n);await yieldNow()}}
  if(cancel){ve.close();ae.close();return null}if(err)throw err;await ve.flush();await ae.flush();mux.finalize();return{blob:new Blob([target.buffer],{type:'video/mp4'}),ext:'mp4'}}
 async function exportWebM(q,onp){const[w,h]=size(q),cv=document.createElement('canvas');cv.width=w;cv.height=h;const x=cv.getContext('2d'),c=audioCtx();await c.resume();const audio=await renderAudio(),dest=c.createMediaStreamDestination(),src=c.createBufferSource();src.buffer=audio;src.connect(dest);renderFrame(x,w,h,P,0);
  const stream=new MediaStream([...cv.captureStream(30).getTracks(),...dest.stream.getTracks()]),rec=new MediaRecorder(stream,{videoBitsPerSecond:w*h*9}),chunks=[];rec.ondataavailable=e=>chunks.push(e.data);const done=new Promise(r=>rec.onstop=r);rec.start();const t0=c.currentTime;src.start();
  await new Promise(r=>{const tick=()=>{const t=c.currentTime-t0;renderFrame(x,w,h,P,Math.min(t,total()));onp(t/total());if(t>=total()||cancel)return r();setTimeout(tick,33)};tick()});rec.stop();await done;src.stop();const type=rec.mimeType;return cancel?null:{blob:new Blob(chunks,{type}),ext:type.includes('mp4')?'mp4':'webm'}}
+const _em=exportMP4;exportMP4=async(...z)=>{KA.on();EXPING++;try{return await _em(...z)}finally{EXPING--;KA.off()}};
+const _ew=exportWebM;exportWebM=async(...z)=>{KA.on();EXPING++;try{return await _ew(...z)}finally{EXPING--;KA.off()}};
 function download(blob,name){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),60000)}
 async function makeVideo(q){if(busy)return;stop();busy=true;cancel=false;const bar=$('#prog'),msg=$('#msg');bar.hidden=false;document.querySelectorAll('[data-act=export]').forEach(b=>b.disabled=true);const onp=v=>{bar.value=v;msg.textContent=bnNum(`তৈরি হচ্ছে… ${Math.min(100,Math.round(v*100))}%  (ট্যাবটি খোলা রাখুন)`)};
  try{await document.fonts.ready;let out;try{if(!window.VideoEncoder)throw 0;out=await exportMP4(q,onp)}catch(e){console.warn(e);msg.textContent='বিকল্প পদ্ধতিতে রেকর্ড হচ্ছে…';out=await exportWebM(q,onp)}
@@ -2939,7 +2951,7 @@ renderFrame=function(c,W,H,P,time){if(!P.reel)return prev(c,W,H,P,time);time=vt(
  const cr=sg.credit;if(cr&&/CC|Wikimedia/i.test(cr)&&lt<2){font(c,2.4*u,500);c.textAlign='left';c.textBaseline='alphabetic';c.fillStyle='#fffc';c.fillText(cr,u*3,H-u*3)}
  if(P.brand){font(c,3.2*u,600);c.textAlign='center';c.textBaseline='alphabetic';c.fillStyle='#fffc';c.fillText(P.brand,W/2,u*5)}
  if(LOGO&&P.logo!==false){const h=u*9,w=Math.min(u*24,h*LOGO.width/LOGO.height);c.drawImage(LOGO,u*3,u*3,w,w*LOGO.height/LOGO.width)}
- if(P.bar){c.fillStyle=th[3];c.fillRect(0,H-u,W*clamp(time/S[S.length-1].end),u)}
+
  c.restore()};
 
 /* ---------- খোঁজা: বিষয়ের সাথে মিল অনুযায়ী র‍্যাঙ্ক ---------- */
@@ -3011,14 +3023,14 @@ async function fetchReel(p,force,only){const wide=p.format==='16:9',old=new Set(
  remember(newly);
  if(p===P){save();if(location.hash==='#edit')paint();toast(got?bnNum(`${got}টি সিনে ভয়েস-অনুযায়ী ফুটেজ বসেছে।`):asked?'ফুটেজ পাওয়া যায়নি। কী ও ইন্টারনেট দেখুন, ইংরেজি শব্দ বদলে আবার চেষ্টা করুন।':'')}}
 const sp=startPhotos;
-startPhotos=force=>{if(P?.reel){const p=P;photoJob=photoJob.then(()=>fetchReel(p,force)).catch(e=>console.warn(e));return}sp(force)};
+startPhotos=force=>{if(P?.reel){const p=P;photoJob=photoJob.then(()=>{KA.on();return fetchReel(p,force).finally(()=>KA.off())}).catch(e=>console.warn(e));return}sp(force)};
 const la=loadAssets;loadAssets=async function(){await la();if(P?.reel){const s=P.scenes.find(hasReel);if(s)vid(s.reel[0])}};
 const mp=makePrompt;makePrompt=()=>mp().replace('নিয়ম:\n','নিয়ম:\n- @SRT-এর প্রতিটি লাইনের শেষে " | kw: english visual keywords" যোগ করো: ওই বাক্যে যা বলা হচ্ছে তার সাথে হুবহু মেলে এমন আসল ক্যামেরা-দৃশ্যের ৩-৫টি ইংরেজি শব্দ (যেমন: 00:12.0-00:15.5 সার্ভারে ডেটা জমে | kw: data center server racks). বাক্যের সময় ভয়েসের আসল সময়ের সাথে মিলিয়ে দাও।\n- সিনের start সময় অবশ্যই ওই সিনের প্রথম @SRT লাইনের start-এর সমান হবে, সিনগুলো ফাঁক ছাড়া পরপর হবে।\n- marks="..." দিতে হবে না (মার্কার বন্ধ), শুধু footage="..." দাও।\n- (পুরোনো নিয়ম, উপেক্ষা করো) প্রতিটি সিনে marks="লেবেল@x,y@এক লাইনের ব্যাখ্যা|..." দাও (সর্বোচ্চ ৩টি): ফুটেজে ওই মুহূর্তে যে জিনিসের কথা বলা হচ্ছে তার নাম, ছবির কোথায় থাকার সম্ভাবনা (x,y ০ থেকে ১০০ শতাংশ) এবং ভয়েসে যা বলা হয়েছে তার সংক্ষিপ্ত ব্যাখ্যা। ভয়েসে যে ক্রমে বলা হয় ওই ক্রমেই লেখো। যেমন marks="Laptop@40,55@কোড লেখার যন্ত্র|Server@70,35@ডেটা এখানে জমে"\n- প্রতিটি সিনে footage="..." দাও: ওই মুহূর্তে যা বলা হচ্ছে তার সাথে হুবহু মেলে এমন আসল ক্যামেরায়-তোলা দৃশ্যের ২-৩টি আলাদা ইংরেজি খোঁজার বাক্য, | দিয়ে আলাদা, প্রতিটি ৩-6 শব্দের। অস্পষ্ট শব্দ (technology, concept) নয়, বাস্তব দৃশ্য লেখো, যেমন footage="programmer typing code on laptop|server room blinking lights|hands using smartphone"।\n');
 
 /* ---------- স্বয়ংক্রিয়: প্রতিটি নতুন ভিডিও ফুটেজ-মোডে ---------- */
-const blankR=blank;blank=()=>({...blankR(),reel:true,lay:'focus',noClip:false});
+const blankR=blank;blank=()=>({...blankR(),reel:true,lay:'focus',noClip:false,bar:false});
 /* ---------- সংস্করণ ও স্ট্যাটাস ---------- */
-const VER='২৫-ডিসেম্বর • ভয়েস-সিঙ্ক v8';
+const VER='২৫-ডিসেম্বর • ভয়েস-সিঙ্ক v9';
 document.querySelector('nav')?.insertAdjacentHTML('beforeend',`<span class="mut" style="font-size:11px;padding:6px">সংস্করণ: ${VER}</span>`);
 const syncUI=()=>`<div class="row" style="margin-top:8px;align-items:center"><label>⏱ ভিজুয়াল আগে/পরে (সেকেন্ড): <b id="syv">${(P.sync||0).toFixed(1)}</b></label><input type="range" min="-3" max="3" step="0.1" value="${P.sync||0}" id="syncr" style="flex:1;min-width:160px"><span class="mut">+ দিলে ভিজুয়াল আরও আগে আসবে</span><button data-act="align">🎯 ভয়েসের সাথে সময় মিলান</button></div>`;
 const detail=()=>{const rows=[];P.scenes.forEach((s,i)=>(s.reelInfo||[]).forEach(x=>rows.push(`<tr><td>${bnNum(i+1)}</td><td>${x.t0!=null?(s.start+x.t0).toFixed(1)+'–'+(s.start+x.t1).toFixed(1):''}</td><td>${esc(x.text||'')}</td><td>${esc(x.q||'')}</td><td>${x.ok?'✓':'✗'}</td></tr>`)));return rows.length?`<details style="margin-top:6px"><summary>প্রতিটি অংশের ফুটেজ তালিকা</summary><div style="overflow:auto;max-height:260px"><table style="font-size:12px"><tr><th>সিন</th><th>সময়</th><th>ভয়েসের কথা</th><th>খোঁজা শব্দ</th><th></th></tr>${rows.join('')}</table></div></details>`:''};
@@ -3037,7 +3049,7 @@ acts.reelTest=async()=>{const o=$('#reelres'),w=t=>o.textContent+=t+'\n';o.textC
 acts.lay=()=>{P.lay=P.lay==='full'?'focus':'full';save();route()};
 acts.markSet=()=>{const v=($('#markq').value||'').trim();const s=P.scenes[sel];s.marks=v;delete s._mk;save();paint();toast('মার্ক সেভ হয়েছে')};
 acts.reelOff=()=>{P.reel=false;save();paint();toast('সাধারণ মোডে ফেরা হয়েছে')};
-acts.reelOne=()=>{const p=P,i=sel,q=($('#reelq')?.value||'').trim();if(q)p.scenes[i].footage=q;toast('এই সিনের ফুটেজ খোঁজা হচ্ছে…');photoJob=photoJob.then(()=>fetchReel(p,true,i)).catch(()=>{})};
+acts.reelOne=()=>{const p=P,i=sel,q=($('#reelq')?.value||'').trim();if(q)p.scenes[i].footage=q;toast('এই সিনের ফুটেজ খোঁজা হচ্ছে…');photoJob=photoJob.then(()=>{KA.on();return fetchReel(p,true,i).finally(()=>KA.off())}).catch(()=>{})};
 const pe=pages.edit;pages.edit=()=>{pe();view.insertAdjacentHTML('afterbegin',status());const box=$('[data-act=restyle]')?.closest('.card');if(box)box.insertAdjacentHTML('beforeend',`<div class="row" style="margin-top:10px"><button class="primary" data-act="${P.reel?'reelOff':'reelOn'}">${P.reel?'🎬 ফুটেজ-মোড চালু (বন্ধ করুন)':'🎬 পুরো ফুটেজ দিয়ে ভিডিও বানান'}</button>${P.reel?`<button data-act="lay">${P.lay==='full'?'🪟 ব্লার-ব্যাকগ্রাউন্ড + মার্কার লেআউট চালান':'⛶ পুরো-পর্দা ফুটেজে যান'}</button><input type="text" id="markq" placeholder="মার্ক: লেবেল@x,y@ব্যাখ্যা | লেবেল2@x,y@ব্যাখ্যা" value="${esc(P.scenes[sel]?.marks||'')}" style="flex:1;min-width:240px"><button data-act="markSet">📍 মার্ক সেভ</button>`:''}${P.reel?'<input type="text" id="reelq" placeholder="নির্বাচিত সিনের জন্য ইংরেজি শব্দ (একাধিক হলে | দিয়ে)" style="flex:1;min-width:200px"><button data-act="reelOne">🔄 এই সিনের ফুটেজ বদলান</button><button data-act="clips" style="display:none"></button>':''}</div><div class="mut">ফুটেজ-মোডে প্রতিটি সিনে ভয়েসের বিষয়ের আসল ভিডিও ফুটেজ বসে, তার ওপর ক্যাপশন ও শিরোনাম আসে। সিনের "ইংরেজি খোঁজার শব্দ" বদলে "এই সিনের ফুটেজ বদলান" চাপলে নতুন ফুটেজ আসবে।</div>`)};
 const pn=pages.new;pages.new=()=>{pn();const c=view.querySelector('.card');if(c)c.insertAdjacentHTML('beforeend',`<label style="display:block;margin-top:10px"><input type="checkbox" data-p="reel" ${P.reel?'checked':''}> 🎬 ফুটেজ-ভিডিও মোড: ভয়েসের বিষয়ের আসল ভিডিও ফুটেজ দিয়ে পুরো ভিডিও (Pexels কী থাকলে সেরা ফল)</label>`)};
 

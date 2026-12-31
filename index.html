@@ -2788,13 +2788,13 @@ function drawChar(c,ch,x,y,Hpx,st={}){const{dir=1,emo='neutral',talk=0,t=0,walk=
  else{[[-1,-sw1,lift],[1,sw1,lift2]].forEach(([s,o,l])=>{ell(c,x+s*lx*.9+o*.5+dir*H*.02,y-l-H*.008,H*.05,H*.024,'#2a2a2a')})}
  /* পেছনের হাত */
  const sleeveLong=['labcoat','suit','panjabi','kameez','shirt'].includes(clothSt)&&clothSt!=='tshirt',armW=H*(kid?.075:.062),l1=H*.15,l2=H*.15,sc=ch.top,sleeveC=clothSt==='saree'?sc:clothSt==='uniform'?'#ffffff':sc;
- const gp=(side)=>{const d=side;const G={rest:[d*.04,.29],hips:[d*.17,.15],talk:[d*(.12+Math.sin(t*5+d)*.05*gamp),.17+Math.cos(t*4.3+d)*.07*gamp],point:[d*.3,.0+Math.sin(t*3)*.01],cheer:[d*.14,-.3+Math.sin(t*9)*.04],wave:[d*.13+Math.sin(t*9)*.05,-.24],think:[d*.01,-.14],clap:[d*.03+Math.sin(t*14)*.025,.02]};return G[gest]||G.rest};
+ const gp=(side)=>{const d=side;const G={rest:[d*.04,.29],hips:[d*.17,.15],talk:[d*(.12+Math.sin(t*5+d)*.05*gamp),.17+Math.cos(t*4.3+d)*.07*gamp],point:[d*.3,.0+Math.sin(t*3)*.01],cheer:[d*.14,-.3+Math.sin(t*9)*.04],wave:[d*.13+Math.sin(t*9)*.05,-.24],think:[d*.01,-.14],clap:[d*.03+Math.sin(t*14)*.025,.02],phone:[d*.015,-.12],type:[d*.1,.16+Math.sin(t*14+d*2)*.015],cook:[d*.12+Math.cos(t*5+d)*.04,.18+Math.sin(t*5+d)*.03],cut:[d*.14,.2+Math.sin(t*3)*.03]};return G[gest]||G.rest};
  const armPair=[[-1,dir>0],[1,dir<0]];
  const drawArm=(side)=>{let g=gp(gest==='talk'||gest==='point'||gest==='wave'||gest==='think'?(side===dir?side:-side*0+side):side);
-  if((gest==='talk'||gest==='point'||gest==='wave'||gest==='think')&&side!==dir)g=[side*.05,.29];if(gest==='talk'&&side!==dir&&talk>.35)g=[side*.1,.2+Math.sin(t*4)*.04];
+  if((gest==='talk'||gest==='point'||gest==='wave'||gest==='think'||gest==='phone')&&side!==dir)g=[side*.05,.29];if(gest==='talk'&&side!==dir&&talk>.35)g=[side*.1,.2+Math.sin(t*4)*.04];
   const S=[x+side*sw*.47,shY+H*.03],Hd=[S[0]+g[0]*H,S[1]+g[1]*H];const r=limb(c,S,Hd,l1,l2,-side*dir>0?-1:1,armW,sleeveC,sleeveLong?sleeveC:skin);
   if(!sleeveLong){c.strokeStyle=skin;c.lineWidth=armW*.9;c.beginPath();c.moveTo(r.E[0]*.55+S[0]*.45,r.E[1]*.55+S[1]*.45);c.lineTo(r.E[0],r.E[1]);c.stroke();c.strokeStyle=skin;c.beginPath();c.moveTo(r.E[0],r.E[1]);c.lineTo(r.Hd[0],r.Hd[1]);c.stroke()}
-  ell(c,r.Hd[0],r.Hd[1],armW*.62,armW*.62,skin)};
+  ell(c,r.Hd[0],r.Hd[1],armW*.62,armW*.62,skin);return r};
  drawArm(-dir);
  /* শরীর/পোশাক */
  const topC=ch.top,tg=lg(c,x-sw/2,shY,x+sw/2,hipY,shade(topC,.12),shade(topC,-.14));
@@ -2838,7 +2838,11 @@ function drawChar(c,ch,x,y,Hpx,st={}){const{dir=1,emo='neutral',talk=0,t=0,walk=
  if(ch.acc.includes('topi')){c.beginPath();c.ellipse(hx,hy-hr*.62,hr*.82,hr*.5,0,Math.PI,0);c.fillStyle='#f4f4f0';c.fill();c.strokeStyle='#d9d9d0';c.lineWidth=hr*.04;c.stroke()}
  if(ch.acc.includes('glasses')){c.strokeStyle='#222';c.lineWidth=hr*.06;[-1,1].forEach(s=>{c.beginPath();c.ellipse(hx+s*exs,ey,hr*.24,hr*.22,0,0,7);c.stroke()});c.beginPath();c.moveTo(hx-exs+hr*.24,ey);c.lineTo(hx+exs-hr*.24,ey);c.stroke();ell(c,hx-exs-hr*.08,ey-hr*.1,hr*.05,hr*.08,'rgba(255,255,255,.25)')}
  /* সামনের হাত */
- drawArm(dir);
+ const fr=drawArm(dir);
+ if(gest==='phone'&&fr){rr(c,fr.Hd[0]-H*.02,fr.Hd[1]-H*.05,H*.04,H*.075,H*.007,'#1b1b1b');rr(c,fr.Hd[0]-H*.015,fr.Hd[1]-H*.043,H*.03,H*.058,H*.005,'#7fd1ff')}
+ if(gest==='type'){rr(c,x+dir*H*.02-H*.14,hipY-H*.035,H*.28,H*.17,H*.012,'#aab3bd');ell(c,x+dir*H*.02,hipY+H*.05,H*.016,H*.016,'#e8edf1')}
+ if(gest==='cook'&&fr){ell(c,fr.Hd[0]+dir*H*.03,fr.Hd[1]+H*.03,H*.075,H*.02,'#3a3a3a');c.strokeStyle='#3a3a3a';c.lineWidth=H*.012;c.beginPath();c.moveTo(fr.Hd[0],fr.Hd[1]+H*.02);c.lineTo(fr.Hd[0]-dir*H*.05,fr.Hd[1]+H*.05);c.stroke()}
+ if(gest==='cut'&&fr){c.strokeStyle='#d0d6dc';c.lineWidth=H*.012;c.beginPath();c.moveTo(fr.Hd[0],fr.Hd[1]);c.lineTo(fr.Hd[0]+dir*H*.07,fr.Hd[1]+H*.05);c.stroke()}
  if(clothSt==='labcoat'&&ch.role==='doctor'){c.strokeStyle='#37474f';c.lineWidth=H*.008;c.beginPath();c.moveTo(x-sw*.2,shY+H*.015);c.quadraticCurveTo(x-sw*.2,shY+H*.17,x,shY+H*.18);c.quadraticCurveTo(x+sw*.2,shY+H*.17,x+sw*.2,shY+H*.015);c.stroke()}
  c.restore();return{hx,hy,hr,H,top:hy-hr}}
 window.TOON={ROSTER,FAMS,SK,EMO_KEYS,ROLE_BN,drawChar,hs,rng,shade,clamp,lerp,ease,ell,rr,lg,pick};
@@ -2846,7 +2850,7 @@ window.TOON={ROSTER,FAMS,SK,EMO_KEYS,ROLE_BN,drawChar,hs,rng,shade,clamp,lerp,ea
 const Rc=(c,x,y,w,h,f)=>{c.fillStyle=f;c.fillRect(x,y,w,h)};
 const WALLS=[['#f2e3c8','#e4cfa6'],['#dbeaf2','#bcd6e6'],['#f6d9d3','#ebbab0'],['#e3efd9','#c9ddb8'],['#e8e0f3','#cfc2e6'],['#fbe9b8','#f0d28a']];
 const FLOORS=['#a9774a','#8c5f3b','#b88a5e','#7a5232'];
-const KINDS={living:'বসার ঘর',bedroom:'শোবার ঘর',kitchen:'রান্নাঘর',study:'পড়ার ঘর',lab:'বিজ্ঞান ল্যাব',workshop:'রকেট ওয়ার্কশপ',classroom:'ক্লাসরুম',street:'শহরের রাস্তা',village:'গ্রাম',park:'পার্ক',launch:'উৎক্ষেপণ কেন্দ্র',stage:'সম্মাননা মঞ্চ',terrace:'রাতের ছাদ',office:'সরকারি অফিস'};
+const KINDS={party:'উদযাপন',living:'বসার ঘর',bedroom:'শোবার ঘর',kitchen:'রান্নাঘর',study:'পড়ার ঘর',lab:'বিজ্ঞান ল্যাব',workshop:'রকেট ওয়ার্কশপ',classroom:'ক্লাসরুম',street:'শহরের রাস্তা',village:'গ্রাম',park:'পার্ক',launch:'উৎক্ষেপণ কেন্দ্র',stage:'সম্মাননা মঞ্চ',terrace:'রাতের ছাদ',office:'সরকারি অফিস'};
 function rocket(c,x,yb,h,seed,t=0,fire=0){const w=h*.2,col=['#f2f2f2','#e8edf2','#fff3e0'][seed%3],ac=['#e63946','#2a9d8f','#1d6fb8','#f4a261'][seed%4];
  if(fire>0){const fl=h*.28*fire*(.85+.15*Math.sin(t*40)),g=c.createLinearGradient(0,yb,0,yb+fl);g.addColorStop(0,'#fff6a8');g.addColorStop(.4,'#ffb703');g.addColorStop(1,'rgba(230,57,70,0)');c.beginPath();c.moveTo(x-w*.38,yb);c.quadraticCurveTo(x,yb+fl*1.2,x+w*.38,yb);c.fillStyle=g;c.fill()}
  c.beginPath();c.moveTo(x-w/2,yb);c.lineTo(x-w/2,yb-h*.7);c.quadraticCurveTo(x-w*.45,yb-h*.95,x,yb-h);c.quadraticCurveTo(x+w*.45,yb-h*.95,x+w/2,yb-h*.7);c.lineTo(x+w/2,yb);c.closePath();c.fillStyle=lg(c,x-w/2,0,x+w/2,0,'#ffffff',col==='#fff3e0'?'#e6d6bd':'#b9c3cf');c.fill();
@@ -2877,14 +2881,16 @@ function bg(c,kind,seed,t,px=0){const w=WALLS[seed%WALLS.length];
  case'launch':{const g=c.createLinearGradient(0,-300,0,720);g.addColorStop(0,'#2b2d6e');g.addColorStop(.5,'#f08a5d');g.addColorStop(1,'#ffd6a5');Rc(c,-600,-400,2800,1120,g);ell(c,300,640,120,120,'rgba(255,240,200,.85)');cloud(c,1100+px*.05,300,1.4,.6);cloud(c,500+px*.05,200,1,.5);Rc(c,-600,700,2800,520,lg(c,0,700,0,1000,'#5d8a4a','#3d6234'));Rc(c,1000,690,420,40,'#9aa0a6');Rc(c,1500,160,40,560,'#b0b7bf');for(let i=0;i<8;i++){c.strokeStyle='#9aa0a6';c.lineWidth=5;c.beginPath();c.moveTo(1500,200+i*66);c.lineTo(1540,260+i*66);c.moveTo(1540,200+i*66);c.lineTo(1500,260+i*66);c.stroke()}Rc(c,1400,300,100,10,'#b0b7bf');rocket(c,1200,690,520,seed,t,0);for(let i=0;i<22;i++){ell(c,100+i*70,760,16,30,'rgba(30,30,40,.7)');ell(c,100+i*70,728,12,12,'rgba(30,30,40,.7)')}break}
  case'stage':{Rc(c,-600,-400,2800,1120,lg(c,0,0,0,720,'#3a0d1a','#6e1d2f'));for(let i=-2;i<14;i++){c.fillStyle=i%2?'#7a1f33':'#5c1526';c.beginPath();c.moveTo(i*130-30,-100);c.quadraticCurveTo(i*130+10,300,i*130-20,720);c.lineTo(i*130+110,720);c.quadraticCurveTo(i*130+130,300,i*130+100,-100);c.fill()}Rc(c,-600,720,2800,500,lg(c,0,720,0,1000,'#5a3a22','#2c1b10'));c.save();c.globalAlpha=.2;[400,800,1200].forEach(x=>{c.beginPath();c.moveTo(x,-60);c.lineTo(x-170,720);c.lineTo(x+170,720);c.closePath();c.fillStyle='#fff3b0';c.fill()});c.restore();Rc(c,350,70,900,120,'#c9a227');c.fillStyle='#3a0d1a';c.font='700 62px "Hind Siliguri",sans-serif';c.textAlign='center';c.fillText('জাতীয় সম্মাননা',800,152);c.textAlign='start';rr(c,1280,560,150,160,10,'#4a2c18');ell(c,1355,540,32,26,'#ffd700');Rc(c,1346,540,18,40,'#ffd700');Rc(c,1325,580,60,10,'#ffd700');const fx=180,fy=140;Rc(c,fx,fy,6,300,'#ccc');Rc(c,fx+6,fy,200,120,'#006a4e');ell(c,fx+98,fy+60,38,38,'#f42a41');break}
  case'terrace':{Rc(c,-600,-400,2800,1120,lg(c,0,-200,0,720,'#050a24','#1b2a55'));for(let i=0;i<90;i++){const tw=.5+.5*Math.sin(t*2+i);ell(c,((i*97+seed*13)%2400)-400-px*.03,((i*53)%520)-100,1.4+(i%3)*.5,1.4+(i%3)*.5,`rgba(255,255,255,${.4+.5*tw})`)}ell(c,1250,150,70,70,'#f6f1d5');ell(c,1280,135,60,60,'#050a24');ell(c,1250,150,70,70,'rgba(246,241,213,.1)');for(let i=-2;i<14;i++)building(c,i*190-px*.1,640,160,100+((seed+i*41)%240),'#0f1a3a',seed+i,true);Rc(c,-600,640,2800,600,'#2d3142');Rc(c,-600,640,2800,26,'#8d99ae');for(let i=0;i<30;i++)Rc(c,-300+i*80,500,8,140,'#6c757d');Rc(c,-600,500,2800,12,'#8d99ae');rr(c,1200,380,160,200,12,'#c0392b');c.strokeStyle='#ccc';c.lineWidth=8;c.beginPath();c.moveTo(280,720);c.lineTo(340,540);c.moveTo(400,720);c.lineTo(340,540);c.moveTo(340,540);c.lineTo(310,400);c.stroke();rr(c,270,380,120,40,12,'#e9ecef');break}
+ case'party':{room(c,seed+1);Rc(c,300,150,1000,110,'#ffd166');c.fillStyle='#7a1f33';c.font='700 66px "Hind Siliguri",sans-serif';c.textAlign='center';c.fillText('অভিনন্দন!',800,230);c.textAlign='start';[['#e63946',200,360],['#2a9d8f',270,300],['#f4a261',1330,330],['#457b9d',1400,390],['#e9c46a',150,450],['#9b5de5',1450,460]].forEach(([col,x,y])=>{ell(c,x,y,44,56,col);c.strokeStyle='#999';c.lineWidth=2;c.beginPath();c.moveTo(x,y+56);c.lineTo(x+10,y+190);c.stroke()});for(let i=0;i<14;i++){c.fillStyle=['#e63946','#ffd166','#2a9d8f','#457b9d'][i%4];c.fillRect(100+i*105,290+Math.sin(i)*20,10,10)}Rc(c,560,600,480,30,'#8a5a36');Rc(c,600,630,24,90,'#6b4a2b');Rc(c,976,630,24,90,'#6b4a2b');rr(c,680,540,240,60,10,'#fff');rr(c,710,490,180,52,10,'#f4a1b8');rr(c,740,448,120,44,10,'#fff');[760,800,840].forEach((x,i)=>{Rc(c,x,420,8,28,'#4cc9f0');ell(c,x+4,414+Math.sin(t*9+i)*1.5,6,10,'#ffd166')});break}
  case'office':{room(c,seed+2,'#6f4e37');Rc(c,0,0,1600,18,'#d9d9d9');const fx=520,fy=140;Rc(c,fx-6,fy-6,12,420,'#bbb');Rc(c,fx,fy,320,200,'#006a4e');ell(c,fx+150,fy+100,62,62,'#f42a41');window2(c,1100,150,320,280,'#a6dcf5');frame(c,120,170,200,260,'#c9b79c');ell(c,220,260,46,46,'#8d6e63');rr(c,170,310,100,110,20,'#37474f');Rc(c,360,600,640,30,'#5b3d22');Rc(c,390,630,26,90,'#3e2a18');Rc(c,950,630,26,90,'#3e2a18');shelf(c,1150,560,300,seed);laptop(c,700,600,1.2,t,'#ffd166');Rc(c,520,580,50,22,'#fff');break}
  default:room(c,seed)}
 }
 /* ---------- স্ক্রিপ্ট পার্সার ও অটো-কাস্ট ---------- */
 const bd=s=>String(s).replace(/[০-৯]/g,d=>'০১২৩৪৫৬৭৮৯'.indexOf(d));
-const PLACES=[[/বসার|ড্রয়িং|living|বাসা|ঘরে|ড্রইং/i,'living'],[/শোবার|বেডরুম|bedroom|ঘুম/i,'bedroom'],[/রান্না|kitchen/i,'kitchen'],[/পড়ার|স্টাডি|ল্যাপটপ|study|desk/i,'study'],[/ল্যাব|গবেষণা|lab/i,'lab'],[/ওয়ার্কশপ|কারখানা|workshop|রকেট তৈরি|তৈরির/i,'workshop'],[/ক্লাস|স্কুল|শ্রেণি|class|school/i,'classroom'],[/রাস্তা|শহর|street|city|রাজপথ/i,'street'],[/গ্রাম|উঠান|village|বাড়ির সামনে/i,'village'],[/পার্ক|মাঠ|park|খেলার/i,'park'],[/উৎক্ষেপণ|লঞ্চ|launch|মহাকাশ কেন্দ্র/i,'launch'],[/পুরস্কার|সম্মাননা|অনুষ্ঠান|মঞ্চ|stage|ceremony|সংবর্ধনা/i,'stage'],[/ছাদ|রাত|terrace|night|আকাশ দেখ/i,'terrace'],[/অফিস|সরকার|মন্ত্রণালয়|office|সচিবালয়/i,'office']];
+const PLACES=[[/বসার|ড্রয়িং|living|বাসা|ঘরে|ড্রইং/i,'living'],[/শোবার|বেডরুম|bedroom|ঘুম/i,'bedroom'],[/রান্না|kitchen/i,'kitchen'],[/পড়ার|স্টাডি|ল্যাপটপ|study|desk/i,'study'],[/ল্যাব|গবেষণা|lab/i,'lab'],[/ওয়ার্কশপ|কারখানা|workshop|রকেট তৈরি|তৈরির/i,'workshop'],[/ক্লাস|স্কুল|শ্রেণি|class|school/i,'classroom'],[/রাস্তা|শহর|street|city|রাজপথ/i,'street'],[/গ্রাম|উঠান|village|বাড়ির সামনে/i,'village'],[/পার্ক|মাঠ|park|খেলার/i,'park'],[/উৎক্ষেপণ|লঞ্চ|launch|মহাকাশ কেন্দ্র/i,'launch'],[/পুরস্কার|সম্মাননা|অনুষ্ঠান|মঞ্চ|stage|ceremony|সংবর্ধনা/i,'stage'],[/ছাদ|রাত|terrace|night|আকাশ দেখ/i,'terrace'],[/অফিস|সরকার|মন্ত্রণালয়|office|সচিবালয়/i,'office'],[/কেক|পার্টি|উদযাপন|জন্মদিন|খুশির|party|celebrat/i,'party']];
 const kindOf=s=>{for(const[r,k]of PLACES)if(r.test(s))return k;return null};
 const EMOW=[[/হাসছে|হাসি|খুশি|আনন্দে|happy|smil/i,'happy'],[/কাঁদছে|কান্না|দুঃখ|মন খারাপ|sad|cry/i,'sad'],[/অবাক|বিস্ময়|surpris|চমকে/i,'surprised'],[/রাগ|রেগে|angry/i,'angry'],[/ভাবছে|চিন্তা করছে|thinking/i,'thinking'],[/গর্ব|proud/i,'proud'],[/চিন্তিত|ভয়|worried|উদ্বিগ্ন/i,'worried'],[/উচ্ছ্বাস|উত্তেজিত|excited|লাফিয়ে/i,'excited']];
+const ACTW=[[/রান্না/,'cook'],[/ল্যাপটপ|টাইপ|কিবোর্ড|কম্পিউটার/,'type'],[/ফোনে|মোবাইল|ফোন/,'phone'],[/কেক ?কাট/,'cut'],[/তালি/,'clap'],[/হাত নাড/,'wave'],[/ইশারা|আঙুল/,'point']];const actTag=s=>{for(const[r,k]of ACTW)if(r.test(s))return k;return null};
 const emoTag=s=>{for(const[r,k]of EMOW)if(r.test(s))return k;return null};
 const emoText=(t)=>{if(/[!！]/.test(t)&&/(বাহ|দারুণ|চমৎকার|অসাধারণ|পেরেছি|জিতে|সফল|ইয়াহু|হুররে)/.test(t))return'excited';if(/(ধন্যবাদ|খুশি|ভালোবাসি|সুন্দর|দারুণ|বাহ)/.test(t))return'happy';if(/(দুঃখ|কষ্ট|কাঁদ|পারব না|হবে না|হারি)/.test(t))return'sad';if(/(সত্যি\?|কী বলছ|একি|ওমা)/.test(t)||/[?？].*[!！]|[!！].*[?？]/.test(t))return'surprised';if(/[?？]/.test(t))return'thinking';if(/[!！]/.test(t))return'excited';if(/(গর্ব|সম্মান|পুরস্কার)/.test(t))return'proud';if(/(ভয়|চিন্তা|সাবধান)/.test(t))return'worried';return'neutral'};
 const NARR=/^(বর্ণনাকারী|ভয়েসওভার|কথক|narrator|voiceover|vo)$/i;
@@ -2892,14 +2898,15 @@ function parseScript(text){const sc=[];let cur=null,lastWho=null;const newSc=(pl
  text.split(/\r?\n/).forEach(raw=>{const ln=raw.trim();if(!ln)return;let m=ln.match(/^\[?\s*(?:দৃশ্য|সিন|scene|location|স্থান)\s*[:：\-]\s*(.+?)\s*\]?$/i);if(m){newSc(m[1]);return}
   m=ln.match(/^([^:：\n]{1,40}?)\s*[:：]\s*(.+)$/);let who,body;if(m){who=m[1].trim();body=m[2].trim()}else{who=lastWho||'বর্ণনাকারী';body=ln}
   if(!cur)newSc('');let hint='';const hm=who.match(/^(.*?)\s*[\(（\[](.+?)[\)）\]]\s*$/);if(hm){who=hm[1].trim();hint=hm[2]}
-  let tag=null;body=body.replace(/[\(（\[]([^)）\]]{1,24})[\)）\]]/g,(a,b)=>{const e=emoTag(b);if(e){tag=e;return''}return''}).replace(/\s+/g,' ').trim();if(!body)return;lastWho=who;
-  cur.lines.push({who,hint,text:body,emo:tag||emoText(body),narr:NARR.test(who)})});
+  let tag=null,act=null;body=body.replace(/[\(（\[]([^)）\]]{1,30})[\)）\]]/g,(a,b)=>{const e=emoTag(b),ac=actTag(b);if(e)tag=e;if(ac)act=ac;return''}).replace(/\s+/g,' ').trim();if(!body)return;lastWho=who;
+  cur.lines.push({who,hint,text:body,emo:tag||emoText(body),act,narr:NARR.test(who)})});
  return sc.filter(s=>s.lines.length)}
 const ROLEKEY=[[/^(আম্মু|আম্মা|মা|মামণি|মাম্মি)$/,'mother'],[/^(আব্বু|আব্বা|বাবা|বাবু ?বাবা|পাপা)$/,'father'],[/^(দাদু|দাদা|নানা|নানু|দাদাভাই)$/,'grandfather'],[/^(দাদি|নানি|ঠাকুমা|দিদা)$/,'grandmother'],[/শিক্ষক|স্যার|মাস্টার/,'teacher_m'],[/ম্যাম|ম্যাডাম|শিক্ষিকা|আপা/,'teacher_f'],[/বিজ্ঞানী|প্রফেসর|গবেষক/,'scientist'],[/ডাক্তার/,'doctor'],[/মন্ত্রী|প্রধানমন্ত্রী|রাষ্ট্রপতি/,'minister'],[/সাংবাদিক|রিপোর্টার/,'journalist'],[/প্রতিবেশী|চাচা|চাচি|খালা|মামা|মামি/,'neighbor'],[/বন্ধু|সহপাঠী/,'friend'],[/কর্মকর্তা|অফিসার|ঘোষক|সচিব/,'officer'],[/ইঞ্জিনিয়ার|প্রকৌশলী/,'engineer'],[/দোকানদার/,'shopkeeper'],[/চালক|ড্রাইভার/,'driver'],[/কৃষক/,'farmer']];
-function castOne(who,hint,fam,taken,idx){const R=ROSTER,key=who.replace(/\s+/g,' ').trim(),hh=bd(hint||'');let age=null;const am=hh.match(/(\d{1,2})\s*(বছর|yr|year|বয়স)?/);if(am)age=+am[1];
+function castOne(who,hint,fam,taken,idx){hint=String(hint||'').replace(/\b(son|boy)\b/ig,'ছেলে').replace(/\b(daughter|girl)\b/ig,'মেয়ে').replace(/\bmale\b/ig,'পুরুষ').replace(/\bfemale\b/ig,'নারী');const hl=hint.toLowerCase();const R=ROSTER,key=who.replace(/\s+/g,' ').trim(),hh=bd(hint||'');let age=null;const am=hh.match(/(\d{1,2})\s*(বছর|yr|year|বয়স)?/);if(am)age=+am[1];
  const isChild=/ছোট|বাবু|খোকা|খুকি|শিশু|ছেলে|মেয়ে|কিডস|baby|kid|child/i.test(who+' '+hh);const gF=/মেয়ে|খুকি|আপু|বোন|girl|female|নারী/i.test(who+' '+hh),gM=/ছেলে|খোকা|ভাই|boy|male|পুরুষ/i.test(who+' '+hh);
  let c=R.find(x=>x.full===key)||R.filter(x=>x.name===key).sort((a,b)=>(b.fam===fam)-(a.fam===fam))[0];if(c&&!(age!==null&&Math.abs(c.age-age)>3)&&!(gF&&c.g!=='f')&&!(gM&&c.g!=='m')&&!(isChild&&c.age>14))return c;c=null;
  const fm=FAMS[fam]?.ids.map(id=>R.find(r=>r.id===id))||[];let want=null;for(const[r,role]of ROLEKEY)if(r.test(key)){want=role;break}
+ if(!want){const m=hl.match(/mother|father|grandfather|grandmother|teacher|scientist|doctor|minister|journalist|neighbor|friend|officer|official|engineer/);if(m){const w=m[0];want=w==='official'?'officer':w==='teacher'?(gF?'teacher_f':'teacher_m'):w}}
  const free=x=>!taken.has(x.id);
  if(want&&['mother','father','grandfather','grandmother'].includes(want)){c=fm.find(x=>x.role===want&&free(x))||R.find(x=>x.role===want&&free(x));if(!c)c=R.find(x=>x.role===want);return c}
  if(want==='teacher_m')return R.find(x=>x.role==='teacher'&&x.g==='m'&&free(x));if(want==='teacher_f')return R.find(x=>x.role==='teacher'&&x.g==='f'&&free(x));
@@ -2908,8 +2915,11 @@ function castOne(who,hint,fam,taken,idx){const R=ROSTER,key=who.replace(/\s+/g,'
  const ta=age??(isChild?4:/ভাইয়া|আপু/.test(key)?14:null);
  if(ta!==null){const pool=(fm.length?fm:R).filter(x=>x.g===g&&free(x)&&x.role!=='mother'&&x.role!=='father');let best=null,bd2=99;[...pool,...R.filter(x=>x.g===g&&free(x))].forEach(x=>{const d=Math.abs(x.age-ta)+(fm.includes(x)?0:3);if(d<bd2){bd2=d;best=x}});if(best)return best}
  return R.find(x=>x.g===g&&x.age>=20&&x.age<60&&x.role!=='mother'&&x.role!=='father'&&free(x))||R[idx%R.length]}
-function autoCast(parsed,famIdx){const names=[...new Set(parsed.flatMap(s=>s.lines.filter(l=>!l.narr).map(l=>l.who)))];const hints={};parsed.forEach(s=>s.lines.forEach(l=>{if(l.hint&&!hints[l.who])hints[l.who]=l.hint}));
- const fam=famIdx>=0?famIdx:hs(names.join('|'))%FAMS.length,cast={},taken=new Set();names.forEach((n,i)=>{const c=castOne(n,hints[n],fam,taken,i);if(c){cast[n]=c.id;taken.add(c.id)}});return{cast,fam}}
+function autoCast(parsed,famIdx,chars){chars=chars||{};const names=[...new Set(parsed.flatMap(s=>s.lines.filter(l=>!l.narr).map(l=>l.who)))];const hints={};parsed.forEach(s=>s.lines.forEach(l=>{if(l.hint&&!hints[l.who])hints[l.who]=l.hint}));
+ names.forEach(n=>{if(chars[n]&&chars[n].hint)hints[n]=chars[n].hint});
+ const kids=names.map(n=>{const h=bd(hints[n]||'');const a=h.match(/(\d{1,2})/);return{age:a?+a[1]:null,f:/মেয়ে|girl|daughter|নারী/i.test(h),m:/ছেলে|boy|son|পুরুষ/i.test(h)}}).filter(k=>k.age!==null&&k.age<=17&&(k.f||k.m));
+ let bf=hs(names.join('|'))%FAMS.length;if(famIdx<0&&kids.length){let bc=1e9;FAMS.forEach((fm0,fi)=>{const ks=fm0.ids.map(id=>ROSTER.find(r=>r.id===id)).filter(r=>r.age<=17);const cost=kids.reduce((a,k)=>a+Math.min(12,...ks.filter(r=>r.g===(k.f?'f':'m')).map(r=>Math.abs(r.age-k.age)),12),0)+((hs(fi+'z')%7)*.01);if(cost<bc){bc=cost;bf=fi}})}
+ const fam=famIdx>=0?famIdx:bf,cast={},taken=new Set();names.forEach((n,i)=>{const c=castOne(n,hints[n],fam,taken,i);if(c){cast[n]=c.id;taken.add(c.id)}});return{cast,fam}}
 /* ---------- ভয়েস বিশ্লেষণ ও সময় মেলানো ---------- */
 const VM=new WeakMap();
 function vmap(buf){if(!buf)return null;if(VM.has(buf))return VM.get(buf);const sr=buf.sampleRate,ch=buf.getChannelData(0),H=Math.round(sr*.01),n=Math.floor(ch.length/H),r=new Float32Array(n);
@@ -2938,14 +2948,15 @@ function planScene(sc,seed,chars,lines){const R=rng(seed),ids=[...new Set(chars)
  lines.forEach((l,j)=>{const a=l.t0,b=l.t1,d=b-a,sp=l.id||ids[0];let type;if(j===0)type='wide';else if(l.narr)type='wide';else{streak++;if(streak>=3&&ids.length>1){type='two';streak=0}else if(/[?!？！]/.test(l.text)||l.emo==='excited'||l.emo==='surprised'||l.emo==='sad'||d>4.2)type='close';else type=j%2?'med':'close'}
   if(d>5.2&&j>0&&type!=='wide'){const mid=a+d*.5;shots.push(mk(a,mid,type==='close'?'med':'close',sp));shots.push(mk(mid,b,type,sp))}else if(j===0&&d>3.8){shots.push(mk(a,a+2.2,'wide',sp));shots.push(mk(a+2.2,b,'med',sp))}else shots.push(mk(a,b,type,sp))});
  if(!shots.length)shots.push(mk(t0,t1,'wide',ids[0]));shots[0].t0=t0;shots[shots.length-1].t1=t1;return{pos,moves:mv,shots,ids}}
-function buildToon(parsed,cast,vm,dur,opt){const flat=[];parsed.forEach((s,si)=>s.lines.forEach(l=>flat.push({...l,si})));const tm=alignLines(flat,vm,dur);flat.forEach((l,i)=>{l.t0=tm[i].t0;l.t1=tm[i].t1;l.id=l.narr?null:cast[l.who]||null});
+function buildToon(parsed,cast,vm,dur,opt){const flat=[];parsed.forEach((s,si)=>s.lines.forEach(l=>flat.push({...l,si})));const tm=opt.times||alignLines(flat,vm,dur);flat.forEach((l,i)=>{l.t0=tm[i].t0;l.t1=tm[i].t1;l.id=l.narr?null:cast[l.who]||null});
  const GRAD=['warm','cool','cinema','vivid'],order=['living','study','workshop','lab','street','park','village','classroom','launch','terrace','stage','office','kitchen','bedroom'];const scenes=[];let used2=0;
  parsed.forEach((s,si)=>{const ls=flat.filter(l=>l.si===si),sc={t0:ls[0].t0,t1:0,kind:s.kind||order[(hs(s.place+si)+si*3)%order.length],seed:hs((opt.seed||1)+'s'+si)%1000,place:s.place};
   if(!s.kind){let g=0;while(scenes.some(x=>x.kind===sc.kind)&&g++<14)sc.kind=order[(order.indexOf(sc.kind)+1)%order.length]}
   scenes.push({sc,ls})});
  scenes.forEach((o,i)=>{o.sc.t0=i?o.ls[0].t0:0;o.sc.t1=i<scenes.length-1?scenes[i+1].ls[0].t0:dur});
  const out=scenes.map((o,i)=>{const chars=o.ls.filter(l=>l.id).map(l=>l.id);if(!chars.length)chars.push(Object.values(cast)[0]||ROSTER[0].id);const pl=planScene(o.sc,hs((opt.seed||1)+'p'+i),chars,o.ls);return{...o.sc,...pl}});
- const lines=flat.map(l=>({t0:l.t0,t1:l.t1,who:l.who,id:l.id,emo:l.emo,text:l.text,narr:l.narr,g:hs(l.text)%7,si:l.si}));
+ const lines=flat.map(l=>({t0:l.t0,t1:l.t1,who:l.who,id:l.id,emo:l.emo,act:l.act||null,text:l.text,narr:l.narr,g:hs(l.text)%7,si:l.si}));
+ const PERS=['cook','type','phone','cut'];out.forEach((o,i)=>{o.acts={};lines.forEach(l=>{if(l.si!==i||!l.id||!l.act)return;(o.acts[l.id]=o.acts[l.id]||[]).push([l.t0,PERS.includes(l.act)?o.t1:l.t1,l.act])});Object.values(o.acts).forEach(a=>a.forEach((e,k)=>{if(PERS.includes(e[2])&&a[k+1])e[1]=Math.min(e[1],a[k+1][0])}))});
  return{scenes:out,lines,cast,grade:opt.grade||'cinema',seed:opt.seed||1}}
 /* ---------- রেন্ডার ---------- */
 const GW=['হ্যালো','সালাম','আসসালামু','বিদায়','হাই','নমস্কার','ওয়েলকাম','স্বাগত'],PT=/(দেখ|ওই|ওখানে|এই যে|ওটা)/;
@@ -2963,8 +2974,8 @@ function renderToon(c,W,H,P,time){const T=P.toon,E=evalToon(P,time),{sc,cam,line
  const order=[...sc.ids].sort((a,b)=>E.xs[a]-E.xs[b]),spk=line&&line.id,others=id=>order.filter(o=>o!==id);
  order.forEach((id,i)=>{const ch=ROSTER.find(r=>r.id===id),isSp=spk===id,x=E.xs[id],oth=others(id),tx=oth.length?E.xs[oth[0]]:(x<800?1:-1)*100+x;let dir=E.walk[id]?E.walk[id]:(tx>=x?1:-1);
   let emo='neutral',gest='rest',talk=0,gamp=1;const ln=line||T.lines.filter(l=>l.t1<=time).slice(-1)[0];
-  if(isSp){emo=line.emo;talk=mouth(vm,time);const en=talk;gest=/[?？]/.test(line.text)&&line.g%2?'think':GW.some(w=>line.text.includes(w))?'wave':PT.test(line.text)&&line.g%3===0?'point':line.emo==='excited'&&en>.5?'cheer':'talk';gamp=.5+en}
-  else{emo=MAPL[(ln&&ln.emo)||'neutral']||'neutral';if(ln&&ln.emo==='thinking'&&ln.id!==id)emo='neutral';gest=emo==='happy'&&line&&line.emo==='excited'&&(line.g+i)%3===0?'clap':'rest'}
+  const ea=((sc.acts||{})[id]||[]).find(e=>time>=e[0]&&time<e[1]);if(isSp){emo=line.emo;talk=mouth(vm,time);const en=talk;gest=/[?？]/.test(line.text)&&line.g%2?'think':GW.some(w=>line.text.includes(w))?'wave':PT.test(line.text)&&line.g%3===0?'point':line.emo==='excited'&&en>.5?'cheer':'talk';gamp=.5+en;if(ea)gest=ea[2]}
+  else{emo=MAPL[(ln&&ln.emo)||'neutral']||'neutral';if(ln&&ln.emo==='thinking'&&ln.id!==id)emo='neutral';gest=ea?ea[2]:emo==='happy'&&line&&line.emo==='excited'&&(line.g+i)%3===0?'clap':'rest'}
   if(E.walk[id])gest='rest';const dy=(i%2)*10;
   drawChar(c,ch,x,720+dy,520,{dir,emo,talk,t:time+i*.7,walk:E.walk[id]?1:0,gest,gamp,look:isSp?0:clamp((tx-x)/400,-1,1)*.6,bob:isSp?Math.sin(time*5)*2:0})});
  c.restore();
@@ -3027,6 +3038,135 @@ window.__toonFix=()=>{view.querySelectorAll('.card').forEach(cd=>{const h=cd.que
  const T=P.toon;view.insertAdjacentHTML('afterbegin',`<div class="card"><h3>🎭 অ্যানিমেশন ভিডিও</h3><p class="mut">${bnNum(T.scenes.length)}টি দৃশ্য, ${bnNum(T.lines.length)}টি সংলাপ, ${bnNum(new Set(T.lines.filter(l=>l.id).map(l=>l.id)).size)}জন চরিত্র। কাস্ট বা জায়গা বদলাতে বা স্ক্রিপ্ট ঠিক করতে "ডায়লগ থেকে অ্যানিমেশন" পাতায় যান। এডিট করে আবার "ভিডিও সাজান" চাপলেই নতুন করে সাজবে।</p><div class="row"><a href="#toon"><button class="primary">🎭 কাস্ট ও স্ক্রিপ্ট বদলান</button></a><label>রঙের মেজাজ <select id="tn-gr2">${Object.entries(GRN).map(([k,v])=>`<option value="${k}" ${T.grade===k?'selected':''}>${v}</option>`).join('')}</select></label></div></div>`);
  const g=document.getElementById('tn-gr2');if(g)g.onchange=()=>{T.grade=g.value;save();try{paint()}catch(e){}}};
 document.querySelector('nav')?.insertAdjacentHTML('afterbegin','<a href="#toon">🎭 ডায়লগ থেকে অ্যানিমেশন</a>');
+
+/* ================= নতুন ওয়ার্কফ্লো: কনসেপ্ট → স্ক্রিপ্ট → ভয়েস ফর্ম → অটো ভিডিও ================= */
+const wavOf=(buf)=>{const n=buf.length,sr=buf.sampleRate,ch=buf.getChannelData(0),b=new ArrayBuffer(44+n*2),v=new DataView(b);const w=(o,t)=>{for(let i=0;i<t.length;i++)v.setUint8(o+i,t.charCodeAt(i))};w(0,'RIFF');v.setUint32(4,36+n*2,true);w(8,'WAVE');w(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,sr,true);v.setUint32(28,sr*2,true);v.setUint16(32,2,true);v.setUint16(34,16,true);w(36,'data');v.setUint32(40,n*2,true);for(let i=0;i<n;i++){const x=Math.max(-1,Math.min(1,ch[i]));v.setInt16(44+i*2,x<0?x*32768:x*32767,true)}return new Blob([b],{type:'audio/wav'})};
+function conceptPrompt(f){const bn=f.lang==='bn',wpm=bn?105:140,words=Math.round(f.min*wpm);
+ const part=f.parts>1?`\nএটি মোট ${f.parts} পর্বের ${f.part} নম্বর পর্ব। এই পর্বে শুধু গল্পের ${f.part}-তম অংশ লেখো (প্রায় ${Math.round(f.min/f.parts*wpm)} শব্দের সংলাপ)।${f.plan?`\nপুরো গল্পের কাঠামো (আগে ঠিক হয়েছে): ${f.plan}`:'\nপ্রথমে @PLAN দিয়ে পুরো গল্পের কাঠামো ৮–১২ লাইনে দাও (পর্বভাগসহ), তারপর শুধু এই পর্বের চরিত্র ও স্ক্রিপ্ট।'}`:'';
+ return `তুমি একজন পেশাদার কার্টুন-অ্যানিমেশন চিত্রনাট্যকার। নিচের কনসেপ্ট থেকে একটি অ্যানিমেটেড ভিডিওর সম্পূর্ণ সংলাপ-স্ক্রিপ্ট লেখো।
+
+কনসেপ্ট: ${f.idea}
+ভাষা: ${bn?'বাংলা (সহজ, কথ্য, উচ্চারণযোগ্য)':'English'}
+ভিডিওর দৈর্ঘ্য: প্রায় ${f.min} মিনিট (মোট প্রায় ${words}টি শব্দের কথা, সংলাপ ও বর্ণনা মিলিয়ে)${part}
+
+উত্তর হুবহু এই ফরম্যাটে দাও:
+@CHARACTERS
+নাম | বয়স (সংখ্যা) | ছেলে/মেয়ে/পুরুষ/নারী | ভূমিকা (mother, father, son, daughter, grandfather, grandmother, teacher, scientist, doctor, minister, journalist, neighbor, friend, officer, engineer, narrator-এর যেটা মেলে) | কণ্ঠের সংক্ষিপ্ত বর্ণনা
+(প্রতিটি চরিত্র আলাদা লাইনে। গল্প বলার জন্য দরকার হলে একজন বর্ণনাকারী যোগ করো, নাম: বর্ণনাকারী)
+@SCRIPT
+[দৃশ্য: জায়গা]
+নাম: কথা (আবেগ)(কাজ)
+...
+@END
+
+নিয়ম:
+- জায়গা এগুলোর একটি: বসার ঘর, শোবার ঘর, রান্নাঘর, পড়ার ঘর, ল্যাব, রকেট ওয়ার্কশপ, ক্লাসরুম, রাস্তা, গ্রাম, পার্ক, উৎক্ষেপণ কেন্দ্র, সম্মাননা মঞ্চ, ছাদ, সরকারি অফিস, উদযাপন (কেক/পার্টি)।
+- আবেগ বন্ধনীতে একটি শব্দ: হাসছে, কাঁদছে, অবাক, রাগ, ভাবছে, গর্বিত, চিন্তিত, উচ্ছ্বাসে।
+- কাজ বন্ধনীতে (দরকার হলে): রান্না করছে, ল্যাপটপে টাইপ করছে, ফোনে কথা বলছে, কেক কাটছে, হাত নাড়ছে, হাততালি।
+- প্রতিটি সংলাপ আলাদা লাইনে, ছোট (১–২ বাক্য), প্রতি দৃশ্যে ৩–৮টি সংলাপ।
+- কাহিনীর কাঠামো: শুরু → সমস্যা/স্বপ্ন → চেষ্টা → সাফল্য → উদযাপন → ভবিষ্যৎ ও অনুপ্রেরণা।
+- যা যা লিখবে সব মুখে বলার মতো। সংলাপের ভেতরে দৃশ্যের বর্ণনা বা ইমোজি দেবে না।
+- শুধু এই ফরম্যাটের উত্তর দাও, অন্য কিছু না।`}
+function parsePackage(txt){const out={chars:{},script:txt};const mc=txt.match(/@CHARACTERS([\s\S]*?)(?=@SCRIPT|$)/i),ms=txt.match(/@SCRIPT([\s\S]*?)(?=@END|$)/i);
+ if(mc){mc[1].split(/\r?\n/).forEach(l=>{const p=l.split('|').map(x=>x.trim());if(p.length>=3&&p[0]&&!/^\(/.test(p[0])){const age=(bd(p[1]).match(/\d+/)||[''])[0];out.chars[p[0]]={age,gender:p[2]||'',role:p[3]||'',voice:p[4]||'',hint:`${age?age+' বছর':''}, ${p[2]||''}, ${p[3]||''}`}}})}
+ if(ms)out.script=ms[1].trim();return out}
+function voiceStyle(ch,info){const a=+(info?.age)||ch?.age||30,g=ch?.g||'m',base=a<=6?'ছোট শিশুর মিষ্টি, উঁচু ও উচ্ছ্বল কণ্ঠ':a<=12?'প্রাণবন্ত শিশু-কণ্ঠ':a<=17?'কিশোর-কিশোরীর তরুণ কণ্ঠ':a>=60?'বয়স্ক মানুষের ধীর ও কোমল কণ্ঠ':g==='f'?'স্নেহময়ী, উষ্ণ নারী-কণ্ঠ':'পরিণত পুরুষের আন্তরিক, গম্ভীর কণ্ঠ';return base+(info&&info.voice?`; ${info.voice}`:'')}
+function splitFile(buf,texts){const n=texts.length,vm=vmap(buf),dur=buf.duration;if(n===1){const r=vm.runs;return{mode:'gap',segs:[{s0:Math.max(0,(r[0]?r[0][0]:0)-.06),s1:Math.min(dur,(r.length?r[r.length-1][1]:dur)+.1)}]}}
+ const runs=vm.runs,gaps=[];for(let i=0;i<runs.length-1;i++)gaps.push({m:(runs[i][1]+runs[i+1][0])/2,g:runs[i+1][0]-runs[i][1]});
+ let B,mode;const big=[...gaps].sort((a,b)=>b.g-a.g).slice(0,n-1);if(big.length===n-1&&big[n-2].g>=.25){B=[0,...big.map(x=>x.m).sort((a,b)=>a-b),dur];mode='gap'}else{const al=alignLines(texts.map(t=>({text:t})),vm,dur);B=[...al.map(x=>x.t0),dur];mode='est'}
+ const segs=[];for(let i=0;i<n;i++){const a=B[i],b=B[i+1],rr2=runs.filter(r=>r[1]>a&&r[0]<b);const s0=rr2.length?Math.max(a,rr2[0][0]-.06):a,s1=rr2.length?Math.min(b,rr2[rr2.length-1][1]+.1):Math.min(b,a+.4);segs.push({s0,s1})}return{mode,segs}}
+function rmsOf(buf){const vm=vmap(buf);const ch=buf.getChannelData(0),sr=buf.sampleRate;let s=0,k=0;vm.runs.forEach(([a,b])=>{for(let i=Math.floor(a*sr);i<Math.min(ch.length,Math.floor(b*sr));i+=4){s+=ch[i]*ch[i];k++}});return Math.sqrt(s/(k||1))||.05}
+async function mixVoices(flat,groups){const GAP=.32,placed=[];let t=.5;flat.forEach((l,i)=>{const g=groups.find(x=>x.lines.includes(i)),k=g.lines.indexOf(i),seg=g.sp.segs[k],d=Math.max(.3,seg.s1-seg.s0),prev=flat[i-1];const gap=!prev?0:(prev.si!==l.si?.7:prev.who===l.who?.2:GAP);t+=gap;placed.push({i,g,seg,t,d});t+=d});const total=t+.8,sr=44100,oc=new OfflineAudioContext(1,Math.ceil(total*sr),sr);
+ placed.forEach(p=>{const src=oc.createBufferSource();src.buffer=p.g.buf;const gn=oc.createGain(),gain=Math.max(.4,Math.min(4,.12/p.g.rms));gn.gain.setValueAtTime(0,p.t);gn.gain.linearRampToValueAtTime(gain,p.t+.02);gn.gain.setValueAtTime(gain,Math.max(p.t+.02,p.t+p.d-.03));gn.gain.linearRampToValueAtTime(0,p.t+p.d);src.connect(gn).connect(oc.destination);src.start(p.t,p.seg.s0,p.d)});
+ const out=await oc.startRendering();const times=placed.map((p,k)=>{const prevEnd=k?placed[k-1].t+placed[k-1].d:0,nextStart=k<placed.length-1?placed[k+1].t:total,t0=k?(prevEnd+p.t)/2:0,t1=k<placed.length-1?(p.t+p.d+nextStart)/2:total;return{t0,t1}});return{buf:out,times}}
+pages.toon=()=>{const S=window.__toonS||(window.__toonS={});S.vox=S.vox||{};let f0={idea:'',min:10,lang:'bn',parts:1,part:1,plan:''};try{f0={...f0,...JSON.parse(localStorage.getItem('mg-toon-c')||'{}')}}catch(e){}
+ const famOpts='<option value="-1">অটো (গল্প অনুযায়ী)</option>'+FAMS.map((f,i)=>`<option value="${i}">${f.sur} পরিবার</option>`).join('');
+ view.innerHTML=`<h2>🎭 কার্টুন অ্যানিমেশন ভিডিও</h2><p class="mut">কনসেপ্ট দিন, স্ক্রিপ্ট ও চরিত্র সাজবে, প্রতিটি চরিত্রের ভয়েস-স্ক্রিপ্ট ফর্মে আসবে, ভয়েস আপলোড করলেই ভিডিও তৈরি। সম্পূর্ণ ফ্রি, কোনো API কী লাগে না।</p>
+ <div class="card"><h3>ধাপ ১ — কনসেপ্ট</h3><textarea id="tc-idea" rows="5" style="width:100%" placeholder="যেমন: একটি পরিবারে বাবা, মা, ছোট ছেলে ও তার বোন। মা রান্না করছেন, ছেলে ল্যাপটপে এআই-এর সাথে কথা বলে রকেট বানায়...">${esc(f0.idea)}</textarea>
+ <div class="row" style="margin-top:8px"><label>ভাষা <select id="tc-lang"><option value="bn" ${f0.lang==='bn'?'selected':''}>বাংলা</option><option value="en" ${f0.lang==='en'?'selected':''}>English</option></select></label><label>মোট দৈর্ঘ্য (মিনিট) <input type="number" id="tc-min" min="1" max="15" value="${f0.min}" style="width:70px"></label><label>কয় পর্বে লেখাবেন <select id="tc-parts">${[1,2,3,4].map(n=>`<option ${f0.parts===n?'selected':''}>${n}</option>`).join('')}</select></label><label>এখন কত নম্বর পর্ব <select id="tc-part">${[1,2,3,4].map(n=>`<option ${f0.part===n?'selected':''}>${n}</option>`).join('')}</select></label></div>
+ <p class="mut">১০–১২ মিনিটের গল্প একবারে AI-এর উত্তরে নাও আঁটতে পারে। তাই ৩ পর্বে ভাগ করে নেওয়া নিরাপদ। পর্ব ২-এ নিচের "কাঠামো" ঘরে পর্ব ১-এর @PLAN পেস্ট করুন।</p><textarea id="tc-plan" rows="3" style="width:100%" placeholder="কাঠামো (শুধু পর্ব ২, ৩, ৪-এর জন্য)">${esc(f0.plan||'')}</textarea>
+ <div class="row" style="margin-top:8px"><button class="primary" id="tc-mk">প্রম্পট বানান</button></div><div id="tc-out"></div>
+ <h3 style="margin-top:14px">AI Studio-র উত্তর এখানে পেস্ট করুন</h3><textarea id="tc-ans" rows="9" style="width:100%" placeholder="@CHARACTERS ... @SCRIPT ... @END। নিজে স্ক্রিপ্ট লিখলে শুধু সংলাপ লাইনও দিতে পারেন।"></textarea>
+ <div class="row" style="margin-top:8px"><button class="primary" id="tc-add">এই পর্ব যোগ করুন</button><button id="tc-ex">উদাহরণ দিন</button><button id="tc-clr">সব মুছুন</button></div><div id="tc-sum" class="mut" style="margin-top:6px"></div></div>
+ <div id="tw-b"></div><div id="tw-c"></div>`;
+ const rd=()=>({idea:$('#tc-idea').value.trim(),lang:$('#tc-lang').value,min:Math.max(1,Math.min(15,+$('#tc-min').value||10)),parts:+$('#tc-parts').value,part:+$('#tc-part').value,plan:$('#tc-plan').value.trim()});
+ const sum=()=>{const sc=parseScript(S.acc||'');const L=sc.reduce((a,s)=>a+s.lines.length,0),W=sc.reduce((a,s)=>a+s.lines.reduce((b,l)=>b+l.text.split(/\s+/).length,0),0);$('#tc-sum').textContent=L?bnNum(`এখন পর্যন্ত: ${sc.length}টি দৃশ্য, ${L}টি সংলাপ, প্রায় ${(W/105).toFixed(1)} মিনিটের কথা`):''};
+ $('#tc-mk').onclick=()=>{const f=rd();if(f.idea.length<10)return toast('কনসেপ্টটা আরেকটু বিস্তারিত লিখুন');try{localStorage.setItem('mg-toon-c',JSON.stringify(f))}catch(e){}const t=conceptPrompt(f);$('#tc-out').innerHTML=`<textarea rows="10" style="width:100%;margin-top:8px" readonly>${esc(t)}</textarea><div class="row" style="margin-top:6px"><button class="primary" id="tc-cp">📋 কপি করুন</button></div>`;$('#tc-cp').onclick=()=>copy(t)};
+ $('#tc-ex').onclick=()=>{$('#tc-ans').value='@CHARACTERS\nরাহি | ৪ | ছেলে | son | উচ্ছ্বল, মিষ্টি শিশু-কণ্ঠ\nতিথি | ১০ | মেয়ে | daughter | চঞ্চল, সাহসী কণ্ঠ\nআম্মু | ৩২ | নারী | mother | স্নেহময়ী কণ্ঠ\nআব্বু | ৩৮ | পুরুষ | father | আন্তরিক কণ্ঠ\nবিজ্ঞানী | ৪৫ | পুরুষ | scientist | গম্ভীর কণ্ঠ\nমন্ত্রী | ५० | পুরুষ | minister | গম্ভীর কণ্ঠ\nবর্ণনাকারী | ৩০ | নারী | narrator | গল্প বলার ভঙ্গি\n@SCRIPT\n'.replace('५०','৫০')+EXAMPLE.replace(/রাহি \(৪ বছর, ছেলে\)/,'রাহি')+'\n@END'};
+ $('#tc-add').onclick=()=>{const raw=$('#tc-ans').value.trim();if(!raw)return toast('উত্তরটা আগে পেস্ট করুন');const pk=parsePackage(raw);const plan=(raw.match(/@PLAN([\s\S]*?)(?=@CHARACTERS|@SCRIPT|$)/i)||[])[1];if(plan)$('#tc-plan').value=plan.trim();S.acc=(S.acc?S.acc+'\n':'')+pk.script;S.chars={...(S.chars||{}),...pk.chars};$('#tc-ans').value='';sum();toast('যোগ হয়েছে। আরও পর্ব থাকলে পরেরটা পেস্ট করুন, নাহলে নিচে কাস্ট দেখুন।');renderB()};
+ $('#tc-clr').onclick=()=>{S.acc='';S.chars={};S.vox={};S.parsed=null;sum();renderB()};
+ const opt=sel=>ROSTER.map(r=>`<option value="${r.id}" ${r.id===sel?'selected':''}>${r.full} — ${ROLE_BN[r.role]||r.role}, ${bnNum(r.age)} বছর</option>`).join('');
+ function renderB(){if(!S.acc){$('#tw-b').innerHTML='';$('#tw-c').innerHTML='';return}
+  S.parsed=parseScript(S.acc);if(!S.parsed.length){$('#tw-b').innerHTML='<div class="card">স্ক্রিপ্টে কোনো "নাম: কথা" লাইন পাওয়া যায়নি।</div>';return}
+  const prevFam=S.fam??-1;const r=autoCast(S.parsed,prevFam,S.chars);S.cast={...r.cast,...(S.castEdit||{})};S.fam=prevFam;S.fmt=S.fmt||'16:9';S.gr=S.gr||'cinema';
+  const names=Object.keys(r.cast);
+  $('#tw-b').innerHTML=`<div class="card"><h3>ধাপ ২ — কাস্ট ও দৃশ্য</h3><div class="row"><label>ফরম্যাট <select id="tw-fmt"><option value="16:9" ${S.fmt==='16:9'?'selected':''}>লং ভিডিও ১৬:৯</option><option value="9:16" ${S.fmt==='9:16'?'selected':''}>শর্টস/রিল ৯:১৬</option></select></label><label>রঙের মেজাজ <select id="tw-gr">${Object.entries(GRN).map(([k,v])=>`<option value="${k}" ${S.gr===k?'selected':''}>${v}</option>`).join('')}</select></label><label>পরিবার <select id="tw-fam">${famOpts}</select></label></div>
+  <p class="mut">অ্যাপ নিজে বয়স ও ভূমিকা দেখে চরিত্র বেছেছে। চাইলে বদলান।</p><table style="width:100%">${names.map(n=>`<tr><td style="width:90px"><canvas data-th="${esc(n)}" width="80" height="120"></canvas></td><td><b>${esc(n)}</b><div class="mut">${esc(S.chars?.[n]?.hint||'')}</div></td><td><select data-cn="${esc(n)}" style="width:100%">${opt(S.cast[n])}</select></td></tr>`).join('')}</table>
+  <h4 style="margin-top:10px">দৃশ্যের জায়গা</h4><table>${S.parsed.map((s,i)=>`<tr><td>দৃশ্য ${bnNum(i+1)}</td><td>${esc(s.place||'(নাম নেই)')}</td><td><select data-sk="${i}"><option value="">অটো</option>${Object.entries(KINDS).map(([k,v])=>`<option value="${k}" ${s.kind===k?'selected':''}>${v}</option>`).join('')}</select></td></tr>`).join('')}</table></div>`;
+  $('#tw-fam').value=String(S.fam);
+  const th=()=>document.querySelectorAll('[data-th]').forEach(cv=>{const g=cv.getContext('2d');g.clearRect(0,0,80,120);const ch=ROSTER.find(x=>x.id===S.cast[cv.dataset.th]);if(ch)drawChar(g,ch,40,112,100,{emo:'happy',t:1})});th();
+  document.querySelectorAll('[data-cn]').forEach(sel=>sel.onchange=()=>{S.castEdit=S.castEdit||{};S.castEdit[sel.dataset.cn]=sel.value;S.cast[sel.dataset.cn]=sel.value;th();renderVox()});
+  document.querySelectorAll('[data-sk]').forEach(sel=>sel.onchange=()=>{S.parsed[+sel.dataset.sk].kind=sel.value||null});
+  $('#tw-fmt').onchange=e=>S.fmt=e.target.value;$('#tw-gr').onchange=e=>S.gr=e.target.value;$('#tw-fam').onchange=e=>{S.fam=+e.target.value;S.castEdit={};renderB()};
+  renderVox()}
+ function groupsOf(){const flat=[];S.parsed.forEach((s,si)=>s.lines.forEach(l=>flat.push({...l,si})));const gs=[];flat.forEach((l,i)=>{const key=l.narr?'বর্ণনাকারী':l.who;let g=gs.find(x=>x.key===key);if(!g){g={key,narr:l.narr,lines:[],texts:[]};gs.push(g)}g.lines.push(i);g.texts.push(l.text)});return{flat,gs}}
+ function renderVox(){const{flat,gs}=groupsOf(),lang=rd().lang;
+  $('#tw-c').innerHTML=`<div class="card"><h3>ধাপ ৩ — প্রতিটি চরিত্রের ভয়েস</h3><p class="mut">প্রতিটি বক্সের লেখা কপি করে AI Studio-তে (স্পিচ/TTS অপশনে) দিন, ভয়েস বানিয়ে ডাউনলোড করুন, তারপর নিচে আপলোড করুন। অনুচ্ছেদের মাঝে বিরতি দিয়ে পড়াতে বলবেন, তাহলে অ্যাপ প্রতিটি লাইন আলাদা চিনতে পারবে। সব ভয়েস আপলোড হলেই ভিডিও সাজানো যাবে।</p>
+  ${gs.map((g,gi)=>{const ch=g.narr?null:ROSTER.find(r=>r.id===S.cast[g.key]),info=S.chars?.[g.key]||S.chars?.['বর্ণনাকারী'],style=g.narr?'গল্প বলার ভঙ্গিতে আকর্ষণীয়, স্পষ্ট ও আবেগময় কণ্ঠ'+(info?.voice?'; '+info.voice:''):voiceStyle(ch,info),text=g.texts.join('\n\n'),instr=`ভাষা: ${lang==='bn'?'বাংলা':'English'}। কণ্ঠ: ${style}। প্রতিটি অনুচ্ছেদ আলাদাভাবে, আবেগসহ পড়ুন এবং দুই অনুচ্ছেদের মাঝে ১ সেকেন্ড বিরতি দিন।\n\n${text}`,v=S.vox[g.key];
+   return`<div style="border:1px solid #fff3;border-radius:12px;padding:10px;margin:10px 0"><b>${esc(g.key)}</b> <span class="mut">${g.narr?'কথক':esc((ch?.full||'')+', '+(ch?bnNum(ch.age)+' বছর':''))} • ${bnNum(g.lines.length)}টি লাইন</span><div class="mut">কণ্ঠ: ${esc(style)}</div><textarea id="tv-t${gi}" rows="5" style="width:100%" readonly>${esc(instr)}</textarea><div class="row" style="margin-top:6px"><button data-cp="${gi}">📋 কপি</button><input type="file" accept="audio/*,video/*" data-up="${gi}"><span id="tv-s${gi}" class="mut">${v?esc(v.msg):'ভয়েস আপলোড হয়নি'}</span></div></div>`}).join('')}
+  <div class="row" style="margin-top:10px"><button class="primary" id="tw-go">🎬 ভিডিও সাজান</button><span class="mut" id="tw-gi"></span></div>
+  <details style="margin-top:10px"><summary>সব চরিত্রের কথা একটাই অডিও ফাইলে থাকলে</summary><p class="mut">আগের পদ্ধতি: একটি অডিও দিন, অ্যাপ বিরতি দেখে লাইন ভাগ করবে (কম নির্ভুল)।</p><input type="file" id="tw-one" accept="audio/*,video/*"> <span id="tw-ones" class="mut">${S.one?'যোগ হয়েছে':''}</span></details></div>`;
+  document.querySelectorAll('[data-cp]').forEach(b=>b.onclick=()=>copy($('#tv-t'+b.dataset.cp).value));
+  document.querySelectorAll('[data-up]').forEach(inp=>inp.onchange=async e=>{const gi=+inp.dataset.up,g=gs[gi],f=e.target.files[0];if(!f)return;const st=$('#tv-s'+gi);st.textContent='পড়া হচ্ছে…';try{const buf=await audioCtx().decodeAudioData(await f.arrayBuffer()),sp=splitFile(buf,g.texts);S.vox[g.key]={buf,sp,rms:rmsOf(buf),msg:bnNum(`${buf.duration.toFixed(1)} সেকেন্ড • ${g.texts.length}টি লাইনের ${sp.mode==='gap'?'সবগুলো বিরতি দেখে আলাদা করা গেছে ✓':'অংশ আন্দাজ করা হয়েছে ⚠ (লাইনের মাঝে বিরতি দিয়ে আবার বানালে আরও নির্ভুল হবে)'}`)};st.textContent=S.vox[g.key].msg}catch(err){st.textContent='এই ফাইল পড়া যায়নি, mp3/wav/m4a দিন'}});
+  apiPanel(gs);
+  $('#tw-one').onchange=async e=>{const f=e.target.files[0];if(!f)return;try{S.one={buf:await audioCtx().decodeAudioData(await f.arrayBuffer()),file:f};$('#tw-ones').textContent=bnNum(`যোগ হয়েছে (${S.one.buf.duration.toFixed(1)} সেকেন্ড)`)}catch(err){toast('ফাইল পড়া যায়নি')}};
+  $('#tw-go').onclick=async()=>{const gi=$('#tw-gi'),missing=gs.filter(g=>!S.vox[g.key]);if(missing.length&&!S.one){gi.textContent='এখনো বাকি: '+missing.map(g=>g.key).join(', ');return}
+   gi.textContent='সাজানো হচ্ছে…';try{let buf,file,times=null;
+    if(!missing.length){gs.forEach(g=>{const v=S.vox[g.key];g.buf=v.buf;g.sp=v.sp;g.rms=v.rms});const m=await mixVoices(flat,gs);buf=m.buf;times=m.times;file=new File([wavOf(buf)],'dialogue.wav',{type:'audio/wav'})}else{buf=S.one.buf;file=S.one.file}
+    voiceBuf=buf;try{ENV=envelope(buf)}catch(e){}const dur=buf.duration,vm=vmap(buf),seed=(Date.now()%100000)+1,T=buildToon(S.parsed,S.cast,vm,dur,{grade:S.gr,seed,times});
+    P=blank();P.reel=false;P.name='কার্টুন অ্যানিমেশন';P.format=S.fmt;P.captions=true;P.capStyle=['karaoke','hormozi','mark','pill','glass','bar','box'][seed%7];P.voice=file;P.bar=false;P.toon=T;
+    P.scenes=T.scenes.map(s=>({type:'point',title:KINDS[s.kind]||'',sub:'',start:s.t0,end:s.t1,visual:'none'}));
+    P.cues=T.lines.map(l=>{const sp=vm.runs.map(([a,b])=>[Math.max(a,l.t0),Math.min(b,l.t1)]).filter(([a,b])=>b-a>.03);const o={start:l.t0,end:l.t1,text:l.text};if(sp.length)o.sp=sp;return o});
+    save();location.hash='edit'}catch(err){console.error(err);gi.textContent='সমস্যা: '+err.message}}}
+ /* ---- Gemini API দিয়ে স্বয়ংক্রিয় ভয়েস (ঐচ্ছিক) ---- */
+ const VP={cm:['Puck','Sadachbia'],cf:['Leda','Laomedeia'],tm:['Achird','Zubenelgenubi'],tf:['Aoede','Callirrhoe'],am:['Orus','Iapetus','Umbriel','Algieba','Alnilam'],af:['Sulafat','Kore','Autonoe','Despina','Erinome'],em:['Rasalgethi','Algenib','Charon'],ef:['Gacrux','Vindemiatrix'],nm:['Charon','Sadaltager','Iapetus'],nf:['Achernar','Sulafat','Vindemiatrix']};
+ const ALLV=[...new Set(Object.values(VP).flat())].sort();
+ function gInfo(g){const ch=g.narr?null:ROSTER.find(r=>r.id===S.cast[g.key]),info=S.chars?.[g.key]||(g.narr?S.chars?.['বর্ণনাকারী']:null);const fem=ch?ch.g==='f':/নারী|মেয়ে|female/i.test(info?.gender||'');return{ch,info,fem,age:ch?+ch.age:(+info?.age||30)}}
+ function autoVoices(gs){const used=new Set(),out={};gs.forEach(g=>{const{fem,age}=gInfo(g);const k=g.narr?(fem?'nf':'nm'):(age<=12?'c':age<=17?'t':age>=60?'e':'a')+(fem?'f':'m');const pool=VP[k];const v=pool.find(x=>!used.has(x))||pool.concat(ALLV.filter(x=>!used.has(x)))[pool.every(x=>used.has(x))?pool.length:0]||pool[0];used.add(v);out[g.key]=v});return out}
+ function styleEn(g){const{fem,age,info}=gInfo(g);let s;if(g.narr)s='a captivating, warm storyteller narrator';else if(age<=6)s=`a cute ${age}-year-old ${fem?'girl':'boy'}, very high-pitched, innocent and playful`;else if(age<=12)s=`a lively ${age}-year-old ${fem?'girl':'boy'} child, high-pitched and energetic`;else if(age<=17)s=`a ${age}-year-old teenage ${fem?'girl':'boy'}, youthful`;else if(age>=60)s=`an elderly ${fem?'woman':'man'}, slow, warm and gentle`;else s=fem?'a warm, caring adult woman':'a mature, sincere adult man';return s}
+ const b64u8=b=>{const bin=atob(b),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return u};
+ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+ async function ttsChunk(key,model,voice,prompt,onWait){for(let at=0;at<4;at++){let r;try{r=await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,{method:'POST',headers:{'Content-Type':'application/json','x-goog-api-key':key},body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{responseModalities:['AUDIO'],speechConfig:{voiceConfig:{prebuiltVoiceConfig:{voiceName:voice}}}}})})}catch(e){throw new Error('ইন্টারনেট বা নেটওয়ার্কে সমস্যা: '+e.message)}
+   if(r.ok){const j=await r.json(),pt=(j.candidates?.[0]?.content?.parts||[]).find(p=>p.inlineData);if(pt){let u=b64u8(pt.inlineData.data);if(u[0]===82&&u[1]===73&&u[2]===70&&u[3]===70)u=u.slice(44);return u}await sleep(2000);continue}
+   const tx=await r.text();if(r.status===429){if(/PerDay|per day|daily/i.test(tx))throw new Error('DAILY');onWait&&onWait(30);await sleep(window.__apWait!=null?window.__apWait:30000);continue}
+   if(r.status===400&&/API key|API_KEY/i.test(tx)||r.status===403||r.status===401)throw new Error('API কী কাজ করছে না বা এই মডেলের অনুমতি নেই');if(r.status===404)throw new Error('মডেলের নাম ভুল ("'+model+'")');await sleep(2000)}
+  throw new Error('বারবার চেষ্টা করেও অডিও আসেনি')}
+ function pcmBuf(parts){const gap=Math.round(24000*1.0),n=parts.reduce((a,p)=>a+p.length/2,0)+gap*(parts.length-1),b=audioCtx().createBuffer(1,n,24000),ch=b.getChannelData(0);let o=0;parts.forEach((u,pi)=>{if(pi)o+=gap;const dv=new DataView(u.buffer,u.byteOffset,u.byteLength);for(let i=0;i<u.length/2;i++)ch[o+i]=dv.getInt16(i*2,true)/32768;o+=u.length/2});return b}
+ function takeBuf(g,buf){const sp=splitFile(buf,g.texts);S.vox[g.key]={buf,sp,rms:rmsOf(buf),msg:bnNum(`${buf.duration.toFixed(1)} সেকেন্ড • ${g.texts.length}টি লাইনের ${sp.mode==='gap'?'সবগুলো বিরতি দেখে আলাদা করা গেছে ✓':'অংশ আন্দাজ করা হয়েছে ⚠ (লাইনের মাঝে বিরতি কম, ভয়েসটা শুনে দেখুন)'}`)}}
+ function apiPanel(gs){const card=$('#tw-c .card');if(!card||$('#ap-box'))return;S.vsel=S.vsel||{};const av=autoVoices(gs);let key='',model='gemini-2.5-flash-preview-tts';try{key=localStorage.getItem('mg-gkey')||'';model=localStorage.getItem('mg-gmodel')||model}catch(e){}
+  gs.forEach(g=>{if(!S.vsel[g.key])S.vsel[g.key]=av[g.key]});
+  const box=document.createElement('details');box.id='ap-box';box.open=!!key;box.style.cssText='border:1px solid #fff3;border-radius:12px;padding:10px;margin:10px 0';
+  box.innerHTML=`<summary><b>⚡ স্বয়ংক্রিয় ভয়েস (Gemini API কী দিয়ে)</b></summary><p class="mut">ফ্রি API কী পাবেন <b>aistudio.google.com/apikey</b> থেকে (Create API key)। কী শুধু এই ডিভাইসের ব্রাউজারে থাকে, সরাসরি Google-এ যায়, আমাদের কোথাও যায় না। কখনো এই কী চ্যাটে বা অন্য কাউকে পাঠাবেন না।</p>
+  <div class="row"><input type="password" id="ap-key" placeholder="API কী পেস্ট করুন" value="${esc(key)}" style="min-width:220px;flex:1"><label>মডেল <input id="ap-model" value="${esc(model)}" style="width:250px"></label></div>
+  <table style="width:100%;margin-top:6px">${gs.map((g,i)=>`<tr><td><b>${esc(g.key)}</b></td><td class="mut">${esc(styleEn(g))}</td><td><select data-vs="${esc(g.key)}">${ALLV.map(v=>`<option ${S.vsel[g.key]===v?'selected':''}>${v}</option>`).join('')}</select></td><td id="ap-s${i}" class="mut"></td></tr>`).join('')}</table>
+  <p class="mut">কণ্ঠ বয়স ও লিঙ্গ দেখে বাছা হয়েছে, বদলানো যায়। শিশুর কণ্ঠ আসলে প্রাপ্তবয়স্ক ভয়েস, শুধু নির্দেশ দিয়ে শিশুর মতো করানো হয়। ফল কখনো ভালো, কখনো মাঝারি হতে পারে। এখনকার ফ্রি সীমা ছোট (দিনে কয়েকটি অনুরোধ, মিনিটে ২–৩টি) এবং বদলাতে পারে, তাই অ্যাপ প্রতি চরিত্রের সব লাইন একসাথে পাঠায় এবং অনুরোধের মাঝে অপেক্ষা করে। সীমা শেষ হলে যা তৈরি হয়েছে তা থেকে যাবে, পরের দিন আবার চাপলে বাকিটা হবে (পেজ বন্ধ না করলে)।</p>
+  <div class="row"><button class="primary" id="ap-go">⚡ সব ভয়েস জেনারেট করুন</button><span id="ap-st" class="mut"></span></div>`;
+  card.querySelector('h3').insertAdjacentElement('afterend',box);
+  box.querySelectorAll('[data-vs]').forEach(sel=>sel.onchange=()=>{S.vsel[sel.dataset.vs]=sel.value});
+  $('#ap-go').onclick=async()=>{const k=$('#ap-key').value.trim(),m=$('#ap-model').value.trim()||model;if(!k)return toast('API কী দিন');try{localStorage.setItem('mg-gkey',k);localStorage.setItem('mg-gmodel',m)}catch(e){}
+   const bn=rd().lang==='bn',st=$('#ap-st'),btn=$('#ap-go');btn.disabled=true;S.cache=S.cache||{};let called=0,fail=0;
+   for(let i=0;i<gs.length;i++){const g=gs[i];if(S.vox[g.key]&&S.vox[g.key].api===S.vsel[g.key]){$('#ap-s'+i).textContent='✓ আছে';continue}
+    const chunks=[];let cur=[],len=0;g.texts.forEach(t=>{if(len+t.length>1500&&cur.length){chunks.push(cur);cur=[];len=0}cur.push(t);len+=t.length+2});if(cur.length)chunks.push(cur);
+    const head=`Say the following in ${bn?'Bangla (Bengali)':'English'}, in the voice of ${styleEn(g)}${gInfo(g).info?.voice?' ('+gInfo(g).info.voice+')':''}. Read each paragraph with natural emotion, and pause about 1.5 seconds between paragraphs:\n\n`;const parts=[];let err=null;
+    for(let c=0;c<chunks.length;c++){const ck=g.key+'|'+S.vsel[g.key]+'|'+c+'|'+chunks[c].join('¶');if(S.cache[ck]){parts.push(S.cache[ck]);continue}
+     if(called>0){for(let w=Math.round((window.__apGap!=null?window.__apGap:21000)/1000);w>0;w--){st.textContent=`অপেক্ষা ${bnNum(w)} সেকেন্ড (ফ্রি সীমার জন্য)…`;await sleep(window.__apGap!=null?Math.min(1000,window.__apGap):1000);if(window.__apGap===0)break}}
+     $('#ap-s'+i).textContent=bnNum(`তৈরি হচ্ছে… (${c+1}/${chunks.length})`);st.textContent='';called++;
+     try{const u=await ttsChunk(k,m,S.vsel[g.key],head+chunks[c].join('\n\n'),w=>{st.textContent='সীমা ছুঁয়েছে, '+bnNum(w)+' সেকেন্ড পর আবার চেষ্টা…'});S.cache[ck]=u;parts.push(u)}catch(e){err=e;break}}
+    if(err){if(err.message==='DAILY'){$('#ap-s'+i).textContent='⛔ আজকের ফ্রি সীমা শেষ';st.textContent='আজকের ফ্রি সীমা শেষ। যা হয়েছে থাকবে। কাল এই পেজ না বন্ধ করে আবার চাপুন, বা বাকিগুলো হাতে আপলোড করুন।';btn.disabled=false;return}$('#ap-s'+i).textContent='❌ '+err.message;fail++;continue}
+    const buf=pcmBuf(parts);takeBuf(g,buf);S.vox[g.key].api=S.vsel[g.key];$('#ap-s'+i).textContent='✓ তৈরি';const st2=$('#tv-s'+i);if(st2)st2.textContent=S.vox[g.key].msg;
+    const card2=st2&&st2.parentElement.parentElement;if(card2&&!card2.querySelector('audio')){const a=document.createElement('audio');a.controls=true;a.style.cssText='width:100%;margin-top:6px';a.src=URL.createObjectURL(wavOf(buf));card2.appendChild(a)}}
+   btn.disabled=false;st.textContent=fail?bnNum(`${fail}টি চরিত্রে সমস্যা হয়েছে, আবার চাপলে শুধু বাকিগুলো হবে`):'সব ভয়েস তৈরি। প্রতিটি কার্ডে শুনে দেখুন, তারপর "ভিডিও সাজান" চাপুন।'}}
+ if(S.acc){sum();renderB()}};
 })();
 </script><script>/* ফুটেজ-ভিডিও মোড: ভয়েসের বিষয় অনুযায়ী আসল ভিডিও ফুটেজ জোগাড় করে পুরো ভিডিও ফুটেজ দিয়ে বানানো */
 (()=>{
@@ -3339,7 +3479,7 @@ const mp=makePrompt;makePrompt=()=>mp().replace('নিয়ম:\n','নিয�
 /* ---------- স্বয়ংক্রিয়: প্রতিটি নতুন ভিডিও ফুটেজ-মোডে ---------- */
 const blankR=blank;blank=()=>({...blankR(),reel:true,lay:'focus',noClip:false,bar:false});
 /* ---------- সংস্করণ ও স্ট্যাটাস ---------- */
-const VER='২৫-ডিসেম্বর • ভয়েস-সিঙ্ক v11';
+const VER='২৫-ডিসেম্বর • ভয়েস-সিঙ্ক v13';
 document.querySelector('nav')?.insertAdjacentHTML('beforeend',`<span class="mut" style="font-size:11px;padding:6px">সংস্করণ: ${VER}</span>`);
 const syncUI=()=>`<div class="row" style="margin-top:8px;align-items:center"><label>⏱ ভিজুয়াল আগে/পরে (সেকেন্ড): <b id="syv">${(P.sync||0).toFixed(1)}</b></label><input type="range" min="-3" max="3" step="0.1" value="${P.sync||0}" id="syncr" style="flex:1;min-width:160px"><span class="mut">+ দিলে ভিজুয়াল আরও আগে আসবে</span><button data-act="align">🎯 ভয়েসের সাথে সময় মিলান</button></div>`;
 const detail=()=>{const rows=[];P.scenes.forEach((s,i)=>(s.reelInfo||[]).forEach(x=>rows.push(`<tr><td>${bnNum(i+1)}</td><td>${x.t0!=null?(s.start+x.t0).toFixed(1)+'–'+(s.start+x.t1).toFixed(1):''}</td><td>${esc(x.text||'')}</td><td>${esc(x.q||'')}</td><td>${x.ok?'✓':'✗'}</td></tr>`)));return rows.length?`<details style="margin-top:6px"><summary>প্রতিটি অংশের ফুটেজ তালিকা</summary><div style="overflow:auto;max-height:260px"><table style="font-size:12px"><tr><th>সিন</th><th>সময়</th><th>ভয়েসের কথা</th><th>খোঁজা শব্দ</th><th></th></tr>${rows.join('')}</table></div></details>`:''};
